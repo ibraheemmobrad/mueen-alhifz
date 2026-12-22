@@ -1,0 +1,31 @@
+rules_version = '2';
+// Copy everything in this file into Firebase console → Firestore Database → Rules, then press Publish.
+// A teacher signs in with Google. A student has no account: the long random id in their link is what opens their page.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function studentDoc(sid) { return get(/databases/$(db)/documents/students/$(sid)); }
+    function isTeacherOf(sid) { return signedIn() && studentDoc(sid).data.teacher == request.auth.uid; }
+    function studentExists(sid) { return exists(/databases/$(db)/documents/students/$(sid)); }
+
+    match /students/{sid} {
+      // A student opens their own page by its id; nobody can list all students except their teacher.
+      allow get: if true;
+      allow list: if signedIn() && resource.data.teacher == request.auth.uid;
+      allow create: if signedIn() && request.resource.data.teacher == request.auth.uid && sid.size() >= 16;
+      allow update: if signedIn() && resource.data.teacher == request.auth.uid && request.resource.data.teacher == request.auth.uid;
+      allow delete: if signedIn() && resource.data.teacher == request.auth.uid;
+
+      // Progress: written by the student's page, read by the student and the teacher.
+      match /state/{doc} {
+        allow get: if true;
+        allow write: if studentExists(sid);
+      }
+      // Session log: the student's page adds and updates its sessions; only the teacher can list them.
+      match /sessions/{id} {
+        allow get, create, update: if studentExists(sid);
+        allow list, delete: if isTeacherOf(sid);
+      }
+    }
+  }
+}
