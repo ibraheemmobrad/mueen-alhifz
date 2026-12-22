@@ -104,6 +104,14 @@ export const unitWhere = u => u.f === u.t ? 'الآية ' + AR(u.a) : `الآي�
 const p3 = n => String(n).padStart(3, '0');
 export const RECITERS = {
   husary_m: { t: 'الحصري: المصحف المعلّم', dir: 'Husary_Muallim_128kbps', mirror: (s, a) => `https://raw.githubusercontent.com/Raf0707/q7h_husary_muallim/main/${p3(s)}/${p3(s)}${p3(a)}.mp3` },
+  minshawi_m: { t: 'المنشاوي: المصحف المعلّم', dir: 'Minshawy_Teacher_128kbps' },
+  husary: { t: 'الحصري: مرتّل', dir: 'Husary_128kbps' },
+  minshawi: { t: 'المنشاوي: مرتّل', dir: 'Minshawy_Murattal_128kbps' },
+  akhdar: { t: 'إبراهيم الأخضر', dir: 'Ibrahim_Akhdar_32kbps' },
+  ayyoub: { t: 'محمد أيوب', dir: 'Muhammad_Ayyoub_128kbps' },
+  alafasy: { t: 'مشاري العفاسي', dir: 'Alafasy_128kbps' },
+  tunaiji: { t: 'خليفة الطنيجي', dir: 'khalefa_al_tunaiji_64kbps' },
+  jaber: { t: 'علي جابر', dir: 'Ali_Jaber_64kbps' },
 };
 const audioUrls = (rec, s, a) => { const R = RECITERS[rec] || RECITERS.husary_m; const u = [`https://everyayah.com/data/${R.dir}/${p3(s)}${p3(a)}.mp3`]; if (R.mirror) u.push(R.mirror(s, a)); return u; };
 
@@ -155,3 +163,21 @@ export const IC = {
   eye: '<svg width="64" height="40" viewBox="0 0 64 40" aria-hidden="true"><path d="M6 14c14 16 38 16 52 0" stroke="currentColor" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M14 24l-5 7M32 29v8M50 24l5 7" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>'
 };
 export const SURAH_ORDER = Array.from({ length: 114 }, (_, i) => i + 1);
+
+/* ---------- install as an app ---------- */
+let deferred = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; document.dispatchEvent(new Event('mueen-install')); });
+export const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export function installCard() {
+  if (isStandalone()) return '';
+  if (deferred) return `<div class="card install"><b>ثبّت معين الحفظ على جهازك</b><p class="note" style="margin:4px 0 10px">ليفتح كتطبيق من الشاشة الرئيسية بضغطة واحدة.</p><button class="go blue" id="installB" style="margin:0">ثبّت التطبيق</button></div>`;
+  if (isIOS()) return `<div class="card install"><b>ثبّت معين الحفظ على جهازك</b><p class="note" style="margin:4px 0 0">في Safari اضغط زر المشاركة <span aria-hidden="true">⬆︎</span> في أسفل الشاشة، ثم «إضافة إلى الشاشة الرئيسية».</p></div>`;
+  return '';
+}
+document.addEventListener('click', async e => {
+  if (!e.target.closest('#installB') || !deferred) return;
+  deferred.prompt(); await deferred.userChoice.catch(() => { }); deferred = null;
+  document.querySelectorAll('.install').forEach(x => x.remove());
+});
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));

@@ -1,0 +1,17 @@
+{
+  "id": "./teacher.html",
+  "name": "معين الحفظ: المعلم",
+  "short_name": "معين المعلم",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./teacher.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#e7f3fd",
+  "theme_color": "#2b59c3",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

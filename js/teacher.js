@@ -1,4 +1,4 @@
-import { $, esc, AR, today, addDays, ago, mins, uid, loadQuran, Q, sname, KIND, SCOPE, NEEDN, DEF_FL, S, METHODS, REVIEW_SRC, RECITERS, stepsToDoc, stepsFromDoc, plan, IC } from './core.js';
+import { $, esc, AR, today, addDays, ago, mins, uid, loadQuran, Q, sname, KIND, SCOPE, NEEDN, DEF_FL, S, METHODS, REVIEW_SRC, RECITERS, stepsToDoc, stepsFromDoc, plan, IC, installCard } from './core.js';
 import * as D from './data.js';
 
 const app = $('#app');
@@ -49,6 +49,7 @@ function vHome() {
     <div class="kv"><span>المراجعة</span><b>${dc.due ? `<span style="color:var(--bad)">${AR(dc.due)} مستحقة</span>` : 'لا شيء مستحق'}</b></div>
     <div class="kv"><span>آخر دخول</span><b>${ago(st?.last)}</b></div></button>`; }).join('')}</div>
   ${list.length ? '' : '<div class="card"><p style="margin:0">لم تضف طلابًا بعد. اضغط «طالب جديد»، واضبط خطواته، ثم أرسل له رابطه.</p></div>'}
+  ${installCard()}
   <div class="card"><h3 style="margin-top:0">أنواع الخطوات المتاحة</h3><div class="kinds">${Object.entries(KIND).map(([k, K]) => `<div>${IC[k].replace('<svg', '<svg width="40" height="40"')}<div><b>${K.t}</b><span class="note">${K.d}</span></div></div>`).join('')}</div></div>
   <div class="card"><h3 style="margin-top:0">المراجعة: السبق والسبقي والمنزل</h3><p class="note" style="margin:0">«السبق» هو الورد الجديد، و«السبقي» ما حُفظ في الأيام الأخيرة ويُراجع كل يوم، و«المنزل» المحفوظ القديم يُراجع بالتناوب. المصدر: ${REVIEW_SRC.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(t)}</a>`).join('')}</p></div>`;
 }
@@ -65,7 +66,7 @@ async function vStudent() {
   <div class="row"><button class="go" id="copy">انسخ رابطه</button><button class="go blue" id="edit">عدّل خطواته</button><a class="link" href="${esc(studentUrl(s.id))}" target="_blank" rel="noopener">افتح صفحته</a></div><p class="note" id="copied" role="status"></p></div>
   <div class="figs"><div><b>${mins(st.log?.[t]?.sec || 0)}</b><span>اليوم</span></div><div><b>${AR(wardPct(st))}٪</b><span>من الورد الحالي</span></div><div><b>${AR((st.done || []).length)}</b><span>وردًا أتقنها</span></div><div><b>${AR(st.errs || 0)}</b><span>خطأ منذ البداية</span></div><div><b>${AR(st.stars || 0)}</b><span>نجمة</span></div></div>
   <div class="card"><h3 style="margin-top:0">الورد الحالي</h3>${st.ward ? `<p style="margin:0">سورة ${esc(sname(st.ward.s))} من ${AR(st.ward.f)} إلى ${AR(st.ward.t)}. ${st.fin ? 'أتمّه.' : `الخطوة ${AR((st.cur?.u || 0) + 1)} من ${AR(st.cur?.total || 0)}: ${esc(st.cur?.title || '')}، الآية ${AR(st.cur?.a || st.ward.f)}.`}</p>` : '<p class="note" style="margin:0">لم يختر وردًا بعد.</p>'}
-   <p class="note">آخر دخول: ${ago(st.last)} · الطريقة: ${esc(METHODS[s.p]?.t || 'خاصة')} · القارئ: ${esc(RECITERS[s.rec || 'husary_m'].t)}</p></div>
+   <p class="note">آخر دخول: ${ago(st.last)} · الطريقة: ${esc(METHODS[s.p]?.t || 'خاصة')} · القارئ: ${esc((RECITERS[s.rec] || RECITERS.husary_m).t)}</p></div>
   <div class="card"><h3 style="margin-top:0">دقائق الحفظ في آخر ١٤ يومًا</h3><div class="days">${days}</div></div>
   <div class="card"><h3 style="margin-top:0">أكثر الآيات تعثّرًا</h3>${errA.length ? errA.map(([k, n]) => { const [su, a] = k.split(':').map(Number); return `<div class="kv"><span>سورة ${esc(sname(su))}، الآية ${AR(a)}</span><b>${AR(n)} خطأ</b></div>`; }).join('') : '<p class="note" style="margin:0">لا أخطاء مسجّلة.</p>'}</div>
   <div class="card"><h3 style="margin-top:0">المحفوظ والمراجعة</h3>${(st.done || []).length ? `<div class="scroll"><table><thead><tr><th>الورد</th><th>أُتقن في</th><th>آخر مراجعة</th></tr></thead><tbody>${st.done.slice().reverse().map(d => `<tr><td>سورة ${esc(sname(d.s))} ${AR(d.f)}–${AR(d.t)}</td><td>${d.at}</td><td>${d.last}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note" style="margin:0">لم يتقن وردًا بعد.</p>'}</div>
@@ -194,6 +195,7 @@ document.addEventListener('submit', async e => {
   openStudent(s.id);
 });
 
+document.addEventListener('mueen-install', () => { if (me && view === 'home') redrawKeep(); });
 /* ---------- boot ---------- */
 (async () => {
   try { await Promise.all([loadQuran(), D.init()]); } catch (e) { app.innerHTML = '<p class="loading">تعذّر التحميل. تأكد من الاتصال ثم أعد فتح الصفحة.</p>'; return; }

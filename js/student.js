@@ -1,7 +1,12 @@
-import { $, esc, AR, today, addDays, shuffle, bare, loadQuran, Q, sname, wordsOf, KIND, METHODS, DEF_FL, stepsFromDoc, plan, unitTitle, unitWhere, player, IC, SURAH_ORDER, uid } from './core.js';
+import { $, esc, AR, today, addDays, shuffle, bare, loadQuran, Q, sname, wordsOf, KIND, METHODS, DEF_FL, stepsFromDoc, plan, unitTitle, unitWhere, player, IC, SURAH_ORDER, uid, installCard } from './core.js';
 import * as D from './data.js';
 
-const sid = new URLSearchParams(location.search).get('id');
+const sid = (() => {
+  // The installed app opens without ?id=, so remember the student's id on this device.
+  const q = new URLSearchParams(location.search).get('id');
+  try { if (q) localStorage.setItem('mueen:sid', q); else return localStorage.getItem('mueen:sid'); } catch (e) { }
+  return q;
+})();
 let cfg = null, steps = [], P = null, screen = 'home', ui = {}, ses = null, lastAct = 0, saveT = 0;
 const app = $('#app');
 const rec = () => cfg?.rec || 'husary_m';
@@ -77,7 +82,7 @@ function sHome() {
   ${P.fin ? '' : `<div style="text-align:center"><button class="link" id="changeWard">تغيير الورد</button></div>`}</div>
   ${ui.flash ? `<div class="msg pop" role="status">${esc(ui.flash)}</div>` : ''}
   ${due.map(d => `<div class="rev">${IC.m.replace('<svg', '<svg width="48" height="48"')}<div style="flex:1"><b>مراجعة ${d.kind}</b><span class="note">سورة ${esc(sname(d.s))} ${AR(d.f)}–${AR(d.t)}</span></div><button class="go blue" data-rv="${d.i}">راجع</button></div>`).join('')}
-  <div class="path">${stones}</div>`;
+  <div class="path">${stones}</div>${installCard()}`;
 }
 function sWardForm(first) {
   const w = P.ward || { s: 78, f: 1, t: 5 };
@@ -282,6 +287,7 @@ document.addEventListener('click', e => {
     else if (id === 'rdone') { stopAll(); ui = {}; screen = 'home'; draw(); }
   }
 });
+document.addEventListener('mueen-install', () => { if (cfg && P && screen === 'home') draw(); });
 document.addEventListener('change', e => { if (e.target.id === 'w-s') { $('#w-f').value = 1; $('#w-t').value = Math.min(5, Q[e.target.value - 1].v.length); wardHint(); } });
 document.addEventListener('submit', e => {
   e.preventDefault(); if (e.target.id !== 'wf') return;
