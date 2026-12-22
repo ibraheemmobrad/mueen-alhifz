@@ -274,6 +274,154 @@ tbody tr:last-child td{border-bottom:0}
 .who{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:6px}
 .loading{padding:80px 0;text-align:center;color:var(--mut)}
 
+
+/* ================= UX redesign components ================= */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
+textarea{font:inherit;font-size:17px;color:inherit;width:100%;border:1.5px solid var(--line);border-radius:14px;padding:10px 14px;background:var(--card);resize:vertical;min-height:72px}
+textarea:focus{border-color:var(--pri);box-shadow:0 0 0 4px var(--pri-soft);outline:0}
+/* student home: today's plan */
+.task .meta,.wpv .meta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px;color:var(--mut);font-size:14.5px;font-weight:500}
+.meta span{display:inline-flex;align-items:center;gap:6px}
+.resume{margin-top:12px;background:var(--bg2);border-radius:14px;padding:10px 14px;font-size:15px}
+.task.wait{box-shadow:var(--sh2),inset 0 0 0 2px color-mix(in srgb,var(--gold) 55%,transparent)}
+.next-h{margin-top:14px;background:var(--gold-soft);color:var(--ink);border-radius:14px;padding:12px 14px;font-size:16px}
+.next-h b{color:var(--gold-t)}
+.stamp{margin-top:14px;display:flex;align-items:center;gap:8px;background:var(--ok-soft);color:var(--ok-t);border-radius:14px;padding:12px 14px;font-weight:600}
+.stamp svg{flex:none}
+.tnote{background:var(--card);border-radius:20px;padding:14px 16px;margin-top:16px;box-shadow:var(--sh1);border-inline-start:5px solid var(--gold)}
+.tnote b{color:var(--gold-t);font-size:14px}.tnote p{margin-top:2px;font-size:17px}
+.sec-h{margin:26px 4px 2px;font-size:20px}.sec-p{margin:0 4px}
+.rev.done{opacity:.85;box-shadow:none;background:var(--card2)}
+.okmark{display:inline-flex;align-items:center;gap:4px;color:var(--ok-t);font-weight:600;font-size:15px;flex:none}
+.alldone{display:flex;align-items:center;gap:10px;margin-top:16px;background:var(--ok-soft);color:var(--ok-t);border-radius:18px;padding:14px 16px}
+.alldone svg{flex:none}
+.week-h{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.pill-s{background:var(--gold-soft);color:var(--gold-t);border-radius:99px;padding:2px 12px;font-size:13.5px;font-weight:600}
+.wk{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:12px;text-align:center}
+.wk i{display:grid;place-items:center;width:36px;height:36px;margin:0 auto;border-radius:50%;border:2px dashed var(--line);color:#fff}
+.wk .on i{background:var(--pri);border:2px solid var(--pri)}
+.wk .now i{outline:2px solid var(--gold);outline-offset:2px}
+.wk span{display:block;font-size:12.5px;color:var(--mut);margin-top:4px}
+/* ward picker */
+.sugs{display:grid;gap:10px}
+.sug{display:flex;flex-direction:column;align-items:flex-start;text-align:start;background:var(--pri-soft);border:2px solid color-mix(in srgb,var(--pri) 30%,transparent);border-radius:18px;padding:12px 16px;font-weight:400}
+.sug:hover{border-color:var(--pri)}
+.sug small{color:var(--pri-t);font-weight:600;font-size:13.5px}.sug b{font-size:20px}.sug span{color:var(--mut);font-size:15px}
+.or{display:flex;align-items:center;gap:10px;color:var(--mut);font-size:14px;margin:18px 0 0}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.sz{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+.sz button{min-height:44px;min-width:52px;padding:4px 12px;background:var(--bg2);border-radius:12px}
+.sz button:hover{background:var(--pri-soft)}
+.wpv:not(:empty){margin-top:14px;background:var(--paper);border-radius:16px;padding:12px 16px;box-shadow:inset 0 0 0 1.5px var(--frame)}
+.wq p{font:24px/1.9 "Amiri Quran",serif;margin:0 0 4px}
+.wq .note{font-size:13px}
+.warnline{margin-top:10px;color:var(--gold-t)}
+/* intro */
+.intro{list-style:none;margin:0;padding:0;counter-reset:i}
+.intro>li{counter-increment:i;background:var(--card);border-radius:22px;padding:16px 18px 16px 16px;margin-top:12px;box-shadow:var(--sh1);position:relative;padding-inline-start:60px}
+.intro>li::before{content:counter(i,arabic-indic);position:absolute;inset-inline-start:16px;top:16px;width:32px;height:32px;border-radius:10px;background:var(--pri);color:var(--pri-ink);display:grid;place-items:center;font-weight:700}
+.intro b{font-size:18px}.intro p{color:var(--mut);margin-top:4px}
+.plain{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+.plain li{display:flex;align-items:center;gap:10px;font-size:15.5px;line-height:1.5}
+.plain svg{width:32px;height:32px;flex:none}
+/* session */
+.stepno{display:inline-flex;align-items:center;gap:4px;min-width:auto;white-space:nowrap}
+.adots{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin:-2px 0 6px}
+.adots i{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font:600 13px var(--ui);font-style:normal;background:var(--card);color:var(--mut);border:2px solid var(--line)}
+.adots i.d{background:var(--pri);border-color:var(--pri);color:#fff}
+.adots i.c{background:var(--gold);border-color:var(--gold-d);color:var(--gold-ink)}
+.adots .sti{width:16px;height:16px}
+.paper.chk{box-shadow:0 0 0 3px var(--navy),var(--sh2),inset 0 0 0 7px var(--paper),inset 0 0 0 8.5px var(--frame)}
+.tw{font:inherit;background:none;min-height:0;padding:0 .08em;border-radius:8px;font-weight:400;color:inherit;line-height:inherit;display:inline;box-shadow:none}
+.tw:hover{background:var(--bad-soft)}
+.tw.on{background:var(--bad-soft);color:var(--bad-t);box-shadow:inset 0 0 0 1.5px var(--bad-line)}
+.go svg{width:22px;height:22px}
+.nextsteps{list-style:none;padding:0;margin:20px 0 0;display:grid;gap:10px;counter-reset:n}
+.nextsteps li{background:var(--card);border-radius:18px;padding:12px 16px;box-shadow:var(--sh1);display:flex;flex-direction:column}
+/* teacher home */
+.dash-h p{margin-top:4px}
+.groups{display:grid;gap:8px}
+.grp{margin-top:18px}
+.grp>h3{display:flex;align-items:center;gap:8px;font-size:18px;margin:0 2px 4px}
+.grp>.note{margin:0 2px 8px}
+.cnt-b{background:var(--bg2);color:var(--mut);border-radius:99px;padding:0 10px;font-size:14px}
+.grp-wait>h3 .cnt-b{background:var(--gold);color:var(--gold-ink)}
+.grp-att>h3 .cnt-b{background:var(--bad-soft);color:var(--bad-t)}
+.rows{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr))}
+.srow{background:var(--card);border-radius:20px;box-shadow:var(--sh1);overflow:hidden;display:flex;flex-direction:column}
+.srow.g-wait{box-shadow:var(--sh1),inset 0 0 0 2px color-mix(in srgb,var(--gold) 50%,transparent)}
+.srow-main{display:flex;align-items:center;gap:12px;background:none;border-radius:0;padding:12px 14px;text-align:start;font-weight:400;width:100%;min-height:68px}
+.srow-main:hover{background:var(--card2)}
+.srow-main b{display:block;font-size:17px;font-weight:600}
+.srow-main .note{display:block;font-size:14px}
+.srow-main>svg{color:var(--mut);flex:none}
+.due{color:var(--bad-t);font-weight:600}
+.ring{--p:0;flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;color:var(--pri-t);background:radial-gradient(closest-side,var(--card) 76%,transparent 78%),conic-gradient(var(--pri) calc(var(--p)*1%),var(--bg2) 0)}
+.srow-act{display:flex;gap:8px;flex-wrap:wrap;padding:0 14px 12px;padding-inline-start:70px}
+.mini{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:6px 14px;border-radius:12px;background:var(--bg2);color:var(--ink);font-size:14.5px;font-weight:600;text-decoration:none;border:0}
+.mini:hover{background:var(--pri-soft)}
+.mini.ok{background:var(--ok);color:#fff}.mini.ok:hover{background:var(--ok-d)}
+.mini.warn{background:var(--bad-soft);color:var(--bad-t)}
+.mini.wa,.go.wa{background:#1f8f4e;color:#fff}.mini.wa:hover{background:#17733e}
+.go.wa{box-shadow:0 5px 0 #13603a;text-decoration:none}
+.badge.gold{background:var(--gold);color:var(--gold-ink)}
+.onboard{margin-top:20px}
+.howto{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:12px;counter-reset:h}
+.howto li{counter-increment:h;display:flex;flex-direction:column;padding-inline-start:44px;position:relative}
+.howto li::before{content:counter(h,arabic-indic);position:absolute;inset-inline-start:0;top:0;width:32px;height:32px;border-radius:10px;background:var(--pri-soft);color:var(--pri-t);display:grid;place-items:center;font-weight:700}
+.howto span{color:var(--mut);font-size:15px}
+.onboard .go{max-width:360px}
+details.card>summary{cursor:pointer;font-weight:700;font-size:17px;min-height:44px;display:flex;align-items:center;list-style:none;gap:8px}
+details.card>summary::before{content:"";width:9px;height:9px;border-inline-end:2.5px solid currentColor;border-bottom:2.5px solid currentColor;transform:rotate(45deg);transition:transform .15s;margin-inline-end:4px}
+details.card[open]>summary::before{transform:rotate(-135deg)}
+details.card>summary::-webkit-details-marker{display:none}
+details.guide .kinds{margin-top:12px}
+/* teacher student page */
+.status .lead-p{font-size:17px;margin:0 0 10px}
+.status.s-wait{box-shadow:var(--sh1),inset 0 0 0 2px color-mix(in srgb,var(--gold) 55%,transparent);background:linear-gradient(var(--gold-soft),var(--card) 70%)}
+.two-act .go{font-size:17px}
+.created h3{display:flex;align-items:center;gap:8px;color:var(--ok-t)}
+.created{background:var(--ok-soft)}
+.linkcard .row a.btn-soft{text-decoration:none;min-height:48px;padding:8px 16px;border-radius:16px;font-weight:600}
+.linkcard .row .btn-soft{min-height:48px}
+.grid3{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px}
+.erra{border-top:1px solid var(--line);padding:4px 0 8px}.erra .kv{border:0;padding-bottom:0}
+.qline{font:22px/2 "Amiri Quran",serif;margin:0}
+.qline mark{background:var(--bad-soft);color:var(--bad-t);border-radius:6px;padding:0 .15em}
+.okt{display:inline-flex;align-items:center;gap:4px;color:var(--ok-t);font-weight:600}
+.plain.t li{font-size:15px}
+/* editor */
+.edgrid{display:grid;gap:0 18px}
+.levels{display:grid;gap:10px;margin-top:12px}
+.lvl{display:flex;align-items:center;gap:12px;background:var(--card2);border:2px solid var(--line);border-radius:18px;padding:12px 14px;margin:0;cursor:pointer;font-weight:400}
+.lvl:has(input:checked){border-color:var(--pri);background:var(--pri-soft)}
+.lvl input{width:20px;height:20px;min-height:20px;flex:none;margin:0}
+.lvl svg{width:44px;height:44px;flex:none}
+.lvl b{display:block;font-size:17px;font-weight:600}.lvl .note{display:block}
+.mcard{display:flex!important;flex-direction:column;gap:6px}
+.mc-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mcard .plain li{font-size:14px}.mcard .plain svg{width:26px;height:26px}
+.mc-t{display:inline-flex;align-items:center;gap:6px}
+.mcard .src{font-size:12.5px;color:var(--mut)}
+.gapn{margin-top:12px!important;background:var(--bg2);border-radius:12px;padding:10px 14px}
+.cb.big{align-items:flex-start;padding:8px 0;border-bottom:1px dashed var(--line)}
+.cb.big input{margin-top:4px}
+.cb.big b{display:block;font-weight:600}.cb.big .note{display:block}
+.adv>summary{font-size:17px}
+.phone{background:var(--bg);border-radius:20px;padding:12px;border:1.5px solid var(--line)}
+.phone-h{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:14px;margin-bottom:8px}
+.phone-h span{display:inline-flex;gap:4px;align-items:center;color:var(--mut)}
+.phone ol{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.phone li{display:flex;gap:10px;align-items:center;background:var(--card);border-radius:12px;padding:8px 10px;font-size:14px;line-height:1.4}
+.phone li svg{width:30px;height:30px;flex:none}
+.phone li b{display:block;font-size:12.5px;color:var(--mut);font-weight:500}
+.phone li.gate{background:var(--gold-soft);color:var(--gold-t);font-weight:600}
+.phone .note{margin-top:8px;font-size:13px}
+.si{margin:12px 0 4px;text-align:start}
+.signin .ward .si li{font-size:15.5px}
+@media(min-width:960px){.edgrid{grid-template-columns:minmax(0,1fr) 340px}.pvcol .sticky{position:sticky;top:16px}}
+@media(max-width:600px){.srow-act{padding-inline-start:14px}.grid3{grid-template-columns:1fr 1fr}.grid3>div:first-child{grid-column:1/-1}}
+
 @media(min-width:860px){
   .dgrid{grid-template-columns:1fr 1fr}
   .dgrid .wide2{grid-column:1/-1}

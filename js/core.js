@@ -100,6 +100,27 @@ export function plan(steps, w, audioOK = true) {
 export const unitTitle = u => (u.sc === 'w' || u.sc === 'b') ? KIND[u.k].t + ': الورد كاملًا' : (u.f !== u.t && KIND[u.k].rec) ? 'اربط: ' + KIND[u.k].t : KIND[u.k].t;
 export const unitWhere = u => u.f === u.t ? 'الآية ' + AR(u.a) : `الآيات ${AR(u.f)}–${AR(u.t)}`;
 
+/* ---------- plain-language helpers (used by both pages) ---------- */
+export const times = n => n === 1 ? 'مرة واحدة' : n === 2 ? 'مرتين' : n <= 10 ? AR(n) + ' مرات' : AR(n) + ' مرة';
+export const wardKey = w => w ? w.s + ':' + w.f + ':' + w.t : '';
+const VERB = { h: 'يستمع إلى القارئ', r: 'يردّد خلف القارئ', a: 'يقرأ مع القارئ', l: 'يقرأ نظرًا', p: 'يقرأ مع الكلمات المضاءة', f: 'يحفظ بالإخفاء التدريجي', c: 'يسمّع بمساعدة أول كلمة', m: 'يسمّع من حفظه', t: 'يسمّع على مستمع', o: 'يرتّب كلمات الآية', q: 'يكمل الكلمة الناقصة', y: 'يرتّب الآيات' };
+// one sentence per step, in the order the teacher set them; "you" form for the student page
+export function stepsPlain(steps, you) {
+  return steps.map(([k, n, sc, N]) => {
+    let v = VERB[k] || KIND[k]?.t || ''; if (you) v = 'ت' + v.slice(1);
+    const g = AR(Math.max(2, N || 4)), last = AR(Math.max(2, N || 3));
+    const where = { a: 'كل آية', p: 'من أول الورد إلى الآية الجديدة (ربط)', n: 'آخر ' + last + ' آيات (ربط)', g: 'كل ' + g + ' آيات معًا (ربط)', G: 'من أول الورد عند تمام كل ' + g + ' آيات (ربط)', b: 'الورد كاملًا قبل البدء', w: 'الورد كاملًا في الختام' }[sc];
+    return { k, sc, text: `${v} ${times(n)}`, where };
+  });
+}
+// rough time for a list of plan units, in seconds: about 0.6s a word plus a short pause each time. Shown as "تقريبًا".
+export function estSec(units, s) {
+  let sec = 0;
+  for (const u of units) { let w = 0; for (let a = u.f; a <= u.t; a++) w += Q[s - 1].v[a - 1].split(/\s+/).length; const one = w * .6 + 2; sec += (u.k === 'f' ? 4 : 1) * u.n * (KIND[u.k]?.quiz ? one * 1.5 : u.k === 'r' ? one * 2.2 : one); }
+  return sec;
+}
+export const aboutMin = sec => { const m = Math.max(1, Math.round(sec / 60)); return 'نحو ' + (m === 1 ? 'دقيقة' : m === 2 ? 'دقيقتين' : AR(m) + (m <= 10 ? ' دقائق' : ' دقيقة')); };
+
 /* ---------- reciters (per-ayah files from everyayah.com) ---------- */
 const p3 = n => String(n).padStart(3, '0');
 export const RECITERS = {
@@ -126,11 +147,16 @@ export const player = {
   play(rec, s, a, t) {
     const urls = audioUrls(rec, s, a); let i = 0;
     return new Promise((res, rej) => {
+      let lt = 0;
       const go = () => {
+        clearTimeout(lt);
         if (t !== tok) return rej('stop');
         if (i >= urls.length) return rej('fail');
         au.src = urls[i++];
-        au.onended = () => t === tok ? res(au.duration || 3) : rej('stop');
+        // a blocked or very slow host may never fire "error": give each source 8 seconds to start, then try the next
+        const me0 = i; lt = setTimeout(() => { if (me0 === i) go(); }, 8000);
+        au.oncanplay = () => clearTimeout(lt);
+        au.onended = () => { clearTimeout(lt); t === tok ? res(au.duration || 3) : rej('stop'); };
         au.onerror = go;
         const me = i; au.play().catch(e => { if (e && e.name === 'NotAllowedError' && me === i) rej(e); });
       };
@@ -171,6 +197,12 @@ export const IC = {
   trash: svg('0 0 24 24', '<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>', ' width="20" height="20"'),
   plus: svg('0 0 24 24', '<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>', ' width="20" height="20"'),
   logo: svg('0 0 48 48', '<rect width="48" height="48" rx="14" fill="#fff" fill-opacity=".16"/><path d="M24 17c-3.5-2.6-8-3.4-13-2.6v18c5-.8 9.5 0 13 2.6 3.5-2.6 8-3.4 13-2.6v-18c-5-.8-9.5 0-13 2.6z" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/><path d="M24 17v18" stroke="#fff" stroke-width="2.4"/><path d="M24 6.5l1.9 3.9 4.3.6-3.1 3 .7 4.2-3.8-2-3.8 2 .7-4.2-3.1-3 4.3-.6z" fill="#F7C35F"/>', ' class="logo"'),
+  wa: svg('0 0 24 24', '<path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 8.5c0 3.5 3 6.5 6.5 6.5l1-1.6-2-1-1 .8c-1-.5-1.8-1.3-2.3-2.3l.8-1-1-2z" fill="currentColor"/>', ' width="20" height="20"'),
+  check: svg('0 0 24 24', '<path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>', ' width="20" height="20"'),
+  clock: svg('0 0 24 24', '<circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>', ' width="18" height="18"'),
+  chev: svg('0 0 24 24', '<path d="M15 6l-6 6 6 6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>', ' width="20" height="20"'),
+  play: svg('0 0 24 24', '<path d="M8 5.5v13l10-6.5z" fill="currentColor"/>', ' width="20" height="20"'),
+  copy: svg('0 0 24 24', '<rect x="8" y="8" width="11" height="12" rx="2.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M5 15V6a2 2 0 0 1 2-2h8" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>', ' width="18" height="18"'),
   share: svg('0 0 24 24', '<path d="M12 3v12M8 7l4-4 4 4M6 11v8h12v-8" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>', ' width="18" height="18" style="vertical-align:-3px"')
 };
 export const SURAH_ORDER = Array.from({ length: 114 }, (_, i) => i + 1);

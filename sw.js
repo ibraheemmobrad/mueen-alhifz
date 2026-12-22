@@ -1,6 +1,6 @@
 // Offline shell: app files are fetched from the network first (so updates arrive at once) and kept as a fallback.
 // Firebase and recitation audio are not cached here.
-const C = 'mueen-v3';
+const C = 'mueen-v4';
 const SHELL = ['./', 'index.html', 'teacher.html', 'css/app.css', 'js/core.js', 'js/data.js', 'js/config.js', 'js/student.js', 'js/teacher.js', 'quran.json', 'icons/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C).map(x => caches.delete(x)))).then(() => self.clients.claim())); });

@@ -1,12 +1,22 @@
-import { $, esc, AR, today, addDays, ago, mins, uid, loadQuran, Q, sname, KIND, SCOPE, NEEDN, DEF_FL, S, METHODS, REVIEW_SRC, RECITERS, stepsToDoc, stepsFromDoc, plan, IC, installCard } from './core.js';
+import { $, esc, AR, today, addDays, ago, mins, uid, loadQuran, Q, sname, wordsOf, KIND, SCOPE, NEEDN, DEF_FL, S, METHODS, REVIEW_SRC, RECITERS, stepsToDoc, stepsFromDoc, plan, unitTitle, IC, installCard, SURAH_ORDER, times, wardKey, stepsPlain, estSec, aboutMin } from './core.js';
 import * as D from './data.js';
 
 const app = $('#app');
 let me = null, list = [], states = {}, unsub = {}, ui = {}, view = 'home', sel = null;
 const studentUrl = id => new URL('./?id=' + id, location.href).href;
+const SAMPLE = { s: 78, f: 1, t: 5 }; // a 5-ayah sample ward (An-Naba 1–5) for previews and time estimates
+
+/* ---------- levels: the first question when adding a student ---------- */
+// Each level only pre-selects one of the four sourced methods plus teacher options; nothing here is a new method.
+const LEVELS = {
+  none: { t: 'لا يقرأ من المصحف', d: 'صغير أو لا يعرف القراءة. يحفظ بالسماع والترديد خلف القارئ (التلقين).', p: 'talqeen', lf: 0, rec: 'husary_m', ic: 'h', rc: ['talqeen'] },
+  weak: { t: 'يقرأ بضعف', d: 'يتعثّر أو يخطئ في القراءة. يسمع كل آية من القارئ قبل أن يقرأها، حتى لا يحفظها خطأ.', p: 'm6446', lf: 1, ic: 'p', rc: ['m6446', 'talqeen'] },
+  good: { t: 'يقرأ جيدًا', d: 'يقرأ من المصحف بلا تعثّر. يحفظ بالتكرار نظرًا ثم غيبًا ثم يربط.', p: 'm6446', lf: 0, ic: 'l', rc: ['m6446', 'takrar', 'qasim'] }
+};
 
 /* ---------- small pieces ---------- */
-const flowHTML = s => s.map(([k, n, sc, N]) => `<span>${KIND[k].t} ×${AR(n)} · ${SCOPE[sc]}${NEEDN[sc] ? ' (' + AR(N || 4) + ')' : ''}</span>`).join('<b aria-hidden="true">←</b>');
+const flowHTML = s => s.map(([k, n, sc, N]) => `<span>${KIND[k].t} ${times(n)}، ${SCOPE[sc]}${NEEDN[sc] ? ' (' + AR(N || 4) + ')' : ''}</span>`).join('<b aria-hidden="true">←</b>');
+const wardTxt = w => w ? `سورة ${esc(sname(w.s))} ${AR(w.f)}–${AR(w.t)}` : '';
 function wardPct(st) { if (!st?.ward) return 0; if (st.fin) return 100; return Math.round(100 * (st.cur?.u || 0) / Math.max(1, st.cur?.total || 1)); }
 function dueCount(stu, st) {
   if (!st?.done?.length) return { due: 0, doneToday: 0 };
@@ -17,61 +27,116 @@ function dueCount(stu, st) {
   return { due, doneToday: st.done.filter(d => d.last === t && d.at < t).length };
 }
 const worked = st => { const L = st?.log?.[today()]; return !!(L && (L.sec || L.steps || L.errs || L.rev)); };
-function statusBadge(st) {
-  if (!st?.last) return '<span class="badge">لم يبدأ بعد</span>';
-  const days = Math.floor((Date.now() - st.last) / 86400000);
-  if (days >= 2) return `<span class="badge warn">غائب ${AR(days)} أيام</span>`;
-  if (worked(st)) return '<span class="badge good">حفظ اليوم</span>';
-  return '<span class="badge">لم يحفظ اليوم</span>';
+const daysAway = st => st?.last ? Math.floor((Date.now() - st.last) / 86400000) : 0;
+const isApproved = (s, w) => !!(w && s.ap?.[wardKey(w)]);
+function group(s, st) {
+  if (st?.fin && st.ward && !isApproved(s, st.ward)) return 'wait';
+  if (!st?.last) return 'new';
+  if (daysAway(st) >= 2) return 'away';
+  if (!st.ward) return 'noward';
+  return worked(st) ? 'today' : 'notyet';
+}
+function statusBadge(s, st) {
+  const g = group(s, st);
+  return { wait: '<span class="badge gold">ينتظر التسميع</span>', new: '<span class="badge">لم يفتح رابطه</span>', away: `<span class="badge warn">غائب ${AR(daysAway(st))} أيام</span>`, noward: '<span class="badge">لم يختر وردًا</span>', today: '<span class="badge good">حفظ اليوم</span>', notyet: '<span class="badge">لم يحفظ اليوم</span>' }[g];
+}
+const wa = text => 'https://wa.me/?text=' + encodeURIComponent(text);
+const linkMsg = s => `السلام عليكم، هذا رابط ${s.n} في «معين الحفظ»:\n${studentUrl(s.id)}\nافتحه، واختر وردك، واتبع الخطوات خطوة خطوة. ويمكن تثبيته على الشاشة الرئيسية ليفتح كتطبيق.`;
+const remindMsg = (s, st) => `السلام عليكم يا ${s.n}، لا تنسَ وردك اليوم${st?.ward && !st.fin ? ` (سورة ${sname(st.ward.s)} ${st.ward.f}–${st.ward.t})` : ''} في «معين الحفظ»:\n${studentUrl(s.id)}`;
+async function saveStu(s, patch) {
+  const { id, isNew, ...rest } = s;
+  const doc = JSON.parse(JSON.stringify({ ...rest, ...patch }));
+  if (doc.sv == null) doc.sv = rest.updated || Date.now(); // keep the steps version so the student's page does not think steps changed
+  await D.saveStudent(id, doc);
 }
 
 /* ---------- views ---------- */
-function header(sub) {
+function header() {
   return `<header class="appbar"><div class="brand">${IC.logo}<div><h1>معين الحفظ</h1><p>صفحة المعلم${me?.displayName ? ': ' + esc(me.displayName) : ''}</p></div></div><button id="out">تسجيل الخروج</button></header>
   ${D.mode === 'demo' ? '<div class="banner">وضع تجريبي: البيانات محفوظة في هذا المتصفح فقط حتى يُربط التطبيق بقاعدة البيانات.</div>' : ''}`;
 }
+function rowHTML(s) {
+  const st = states[s.id], g = group(s, st), L = st?.log?.[today()];
+  let line = '', acts = '';
+  if (g === 'wait') { line = `أتمّ ${wardTxt(st.ward)} ${ago(st.last)}`; acts = `<button class="mini ok" data-ap="${s.id}">${IC.check}سُمّع واعتمدته</button><button class="mini${ui.rd === s.id ? ' warn' : ''}" data-rd="${s.id}">${ui.rd === s.id ? 'اضغط للتأكيد: يعيده' : 'يعيده'}</button>`; }
+  else if (g === 'new') { line = 'لم يفتح رابطه بعد'; acts = `<a class="mini wa" href="${wa(linkMsg(s))}" target="_blank" rel="noopener">${IC.wa}أرسل رابطه</a>`; }
+  else if (g === 'away') { line = `آخر دخول ${ago(st.last)}${st.ward ? '، ' + wardTxt(st.ward) : ''}`; acts = `<a class="mini wa" href="${wa(remindMsg(s, st))}" target="_blank" rel="noopener">${IC.wa}ذكّره</a>`; }
+  else if (g === 'noward') { line = 'فتح رابطه ولم يختر وردًا بعد'; acts = `<button class="mini" data-open="${s.id}">حدّد له وردًا</button>`; }
+  else {
+    const fin = st.fin && isApproved(s, st.ward);
+    line = fin ? `اعتمدت تسميعه، ولم يبدأ وردًا جديدًا` : `${wardTxt(st.ward)}: ${st.cur ? `الخطوة ${AR((st.cur.u || 0) + 1)} من ${AR(st.cur.total)}، الآية ${AR(st.cur.a)}` : 'لم يبدأ'}`;
+    if (g === 'today') line += `<br>اليوم ${mins(L?.sec || 0)}، ${AR(L?.steps || 0)} خطوة، ${AR(L?.errs || 0)} خطأ`;
+    else acts = `<a class="mini wa" href="${wa(remindMsg(s, st))}" target="_blank" rel="noopener">${IC.wa}ذكّره</a>`;
+  }
+  const dc = dueCount(s, st).due;
+  return `<div class="srow g-${g}"><button class="srow-main" data-open="${s.id}"><span class="av">${esc([...s.n][0] || '')}</span><span class="grow"><b>${esc(s.n)}</b><span class="note">${line}${dc ? ` <span class="due">، ${AR(dc)} مراجعة مستحقة</span>` : ''}</span></span>${!st?.ward || g === 'wait' ? '' : `<span class="ring" style="--p:${wardPct(st)}" aria-label="${AR(wardPct(st))}٪ من الورد">${AR(wardPct(st))}٪</span>`}${IC.chev}</button>${acts ? `<div class="srow-act">${acts}</div>` : ''}</div>`;
+}
 function vHome() {
-  const t = today();
-  const rows = [...list].sort((a, b) => (states[b.id]?.last || 0) - (states[a.id]?.last || 0));
-  const active = rows.filter(s => worked(states[s.id])).length;
-  const minsToday = rows.reduce((x, s) => x + (states[s.id]?.log?.[t]?.sec || 0), 0);
-  const absent = rows.filter(s => { const l = states[s.id]?.last; return !l || Date.now() - l > 2 * 86400000; }).length;
+  const G = { wait: [], att: [], notyet: [], today: [] };
+  for (const s of [...list].sort((a, b) => (states[b.id]?.last || 0) - (states[a.id]?.last || 0))) { const g = group(s, states[s.id]); (g === 'new' || g === 'away' || g === 'noward' ? G.att : G[g]).push(s); }
+  const sec = (k, t, p) => G[k].length ? `<section class="grp grp-${k}"><h3>${t} <span class="cnt-b">${AR(G[k].length)}</span></h3>${p ? `<p class="note">${p}</p>` : ''}<div class="rows">${G[k].map(rowHTML).join('')}</div></section>` : '';
   return header() + `
-  <section class="dash"><div class="dash-h"><h2>طلابك</h2><button class="go" id="new">${IC.plus}طالب جديد</button></div>
-  <div class="figs"><div class="f1"><b>${AR(list.length)}</b><span>طالبًا</span></div><div class="f2"><b>${AR(active)}</b><span>حفظوا اليوم</span></div><div class="f3"><b>${mins(minsToday)}</b><span>مجموع دقائق اليوم</span></div><div class="f4${absent ? ' alert' : ''}"><b>${AR(absent)}</b><span>غائبون يومين أو أكثر</span></div></div></section>
-  <div class="tgrid">${rows.map(s => { const st = states[s.id], L = st?.log?.[t], dc = dueCount(s, st);
-    return `<button class="scard" data-open="${s.id}"><div class="sc-h"><span class="av">${esc([...s.n][0] || '')}</span><div class="grow"><h3>${esc(s.n)}</h3>
-    <div class="note">${st?.ward ? `سورة ${esc(sname(st.ward.s))} ${AR(st.ward.f)}–${AR(st.ward.t)}` : 'لم يختر وردًا بعد'}</div></div>${statusBadge(st)}</div>
-    <div class="prog" aria-label="إنجاز الورد ${wardPct(st)}٪"><i style="width:${wardPct(st)}%"></i></div>
-    <div class="kv"><span>الآن</span><b>${st?.fin ? 'أتمّ الورد' : esc(st?.cur?.title ? st.cur.title + ' · آية ' + AR(st.cur.a) : '—')}</b></div>
-    <div class="kv"><span>اليوم</span><b>${mins(L?.sec || 0)} · ${AR(L?.steps || 0)} خطوة · ${AR(L?.errs || 0)} خطأ</b></div>
-    <div class="kv"><span>المراجعة</span><b>${dc.due ? `<span class="due">${AR(dc.due)} مستحقة</span>` : 'لا شيء مستحق'}</b></div>
-    <div class="kv"><span>آخر دخول</span><b>${ago(st?.last)}</b></div></button>`; }).join('')}</div>
-  ${list.length ? '' : '<div class="card empty"><p>لم تضف طلابًا بعد. اضغط «طالب جديد»، واضبط خطواته، ثم أرسل له رابطه.</p></div>'}
+  <section class="dash"><div class="dash-h"><div><h2>حلقتك اليوم</h2>${list.length ? `<p class="note">${AR(list.filter(x => worked(states[x.id])).length)} من ${AR(list.length)} حفظوا اليوم${G.wait.length ? `، و${AR(G.wait.length)} ينتظرون أن يسمّعوا لك` : ''}.</p>` : ''}</div><button class="go" id="new">${IC.plus}طالب جديد</button></div></section>
+  ${list.length ? `<div class="groups">
+  ${sec('wait', 'ينتظرون أن يسمّعوا لك', 'أتمّوا وردهم في التطبيق. استمع لهم في الحلقة، ثم اعتمد التسميع أو اطلب منهم إعادته.')}
+  ${sec('att', 'يحتاجون متابعة', '')}
+  ${sec('notyet', 'لم يحفظوا اليوم بعد', '')}
+  ${sec('today', 'حفظوا اليوم', '')}</div>` : `<div class="card onboard"><h3>ابدأ في ثلاث خطوات</h3><ol class="howto"><li><b>أضف طالبًا</b><span>اكتب اسمه واختر مستواه في القراءة، فنقترح لك طريقة الحفظ المناسبة.</span></li><li><b>أرسل له رابطه بالواتساب</b><span>لكل طالب رابط خاص بلا حساب ولا كلمة مرور.</span></li><li><b>تابعه من هنا</b><span>ترى من حفظ اليوم، ومن أتمّ ورده وينتظر أن يسمّع لك، ومن غاب.</span></li></ol><button class="go" id="new2">${IC.plus}أضف أول طالب</button></div>`}
   ${installCard()}
-  <div class="card"><h3>أنواع الخطوات المتاحة</h3><div class="kinds">${Object.entries(KIND).map(([k, K]) => `<div>${IC[k]}<div><b>${K.t}</b><span class="note">${K.d}</span></div></div>`).join('')}</div></div>
-  <div class="card"><h3>المراجعة: السبق والسبقي والمنزل</h3><p class="note">«السبق» هو الورد الجديد، و«السبقي» ما حُفظ في الأيام الأخيرة ويُراجع كل يوم، و«المنزل» المحفوظ القديم يُراجع بالتناوب. المصدر: ${REVIEW_SRC.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(t)}</a>`).join('')}</p></div>`;
+  <details class="card guide"><summary>دليل: أنواع الخطوات والمراجعة</summary><div class="kinds">${Object.entries(KIND).map(([k, K]) => `<div>${IC[k]}<div><b>${K.t}</b><span class="note">${K.d}</span></div></div>`).join('')}</div>
+  <p class="note" style="margin-top:14px">«السبق» هو الورد الجديد، و«السبقي» ما حُفظ في الأيام الأخيرة ويُراجع كل يوم، و«المنزل» المحفوظ القديم يُراجع بالتناوب. المصدر: ${REVIEW_SRC.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(t)}</a>`).join('')}</p></details>`;
+}
+function statusCard(s, st) {
+  const g = group(s, st); let h = '', acts = '';
+  if (g === 'wait') { h = `أتمّ ${wardTxt(st.ward)} ${ago(st.last)}، وينتظر أن يسمّعه لك.`; acts = `<button class="go green" data-ap="${s.id}">${IC.check}سمّعه لي، اعتمد</button><button class="go red" data-rd="${s.id}">${ui.rd === s.id ? 'اضغط للتأكيد: يعيد حفظه من أوله' : 'لم يتقنه، يعيده'}</button>`; }
+  else if (g === 'new') { h = 'لم يفتح رابطه بعد. أرسله له أو لوليّ أمره.'; }
+  else if (g === 'noward') h = 'فتح رابطه ولم يختر وردًا بعد. يمكنك أن تحدّد له وردًا بالأسفل فيظهر له ليبدأ بضغطة.';
+  else if (st.fin) h = `سمّع لك ${wardTxt(st.ward)} واعتمدته. ينتظر أن يبدأ وردًا جديدًا.`;
+  else h = `يحفظ ${wardTxt(st.ward)}: الخطوة ${AR((st.cur?.u || 0) + 1)} من ${AR(st.cur?.total || 0)} (${esc(st.cur?.title || '')}، الآية ${AR(st.cur?.a || st.ward.f)}). آخر دخول ${ago(st.last)}.`;
+  return `<div class="card status s-${g}"><p class="lead-p">${h}</p>${st?.ward && !st.fin ? `<div class="prog"><i style="width:${wardPct(st)}%"></i></div>` : ''}${acts ? `<div class="row two-act">${acts}</div>` : ''}</div>`;
+}
+function wardPicker(pre, w) {
+  w = w || { s: 78, f: 1, t: 5 };
+  return `<div class="grid3"><div><label for="${pre}-s">السورة</label><select id="${pre}-s">${SURAH_ORDER.map(i => `<option value="${i}"${i === w.s ? ' selected' : ''}>${AR(i)}. ${esc(Q[i - 1].n)}</option>`).join('')}</select></div>
+  <div><label for="${pre}-f">من الآية</label><input id="${pre}-f" type="number" min="1" inputmode="numeric" value="${w.f}"></div><div><label for="${pre}-t">إلى الآية</label><input id="${pre}-t" type="number" min="1" inputmode="numeric" value="${w.t}"></div></div>`;
+}
+function errAyatHTML(st) {
+  const errA = Object.entries(st.errAyat || {}).sort((a, b) => b[1] - a[1]).slice(0, 6), EW = st.errW || {};
+  if (!errA.length) return '<p class="note">لا أخطاء مسجّلة.</p>';
+  return errA.map(([k, n]) => {
+    const [su, a] = k.split(':').map(Number); if (!Q[su - 1]?.v[a - 1]) return '';
+    const marked = wordsOf(su, a).map((w, i) => EW[`${su}:${a}:${i}`] ? `<mark title="${AR(EW[`${su}:${a}:${i}`])}">${esc(w)}</mark>` : esc(w)).join(' ');
+    return `<div class="erra"><div class="kv"><span>سورة ${esc(sname(su))}، الآية ${AR(a)}</span><b>${AR(n)} خطأ</b></div><p class="qline">${marked}</p></div>`;
+  }).join('') + (Object.keys(EW).length ? '<p class="note">المظلّل: الكلمات التي حدّدها الطالب موضعًا لخطئه.</p>' : '');
 }
 async function vStudent() {
   const s = list.find(x => x.id === sel); if (!s) { view = 'home'; return vHome(); }
   const st = states[s.id] || {}, t = today(), steps = stepsFromDoc(s.s);
   let days = ''; const mx = Math.max(60, ...Array.from({ length: 14 }, (_, i) => st.log?.[addDays(t, i - 13)]?.sec || 0));
   for (let i = 0; i < 14; i++) { const d = addDays(t, i - 13), sec = st.log?.[d]?.sec || 0; days += `<div class="${sec ? '' : 'z'}" title="${d}: ${mins(sec)}"><i style="height:${Math.max(2, 100 * sec / mx)}%"></i>${AR(+d.slice(8))}</div>`; }
-  const errA = Object.entries(st.errAyat || {}).sort((a, b) => b[1] - a[1]).slice(0, 6);
-  const sesHTML = ui.ses === undefined ? '<p class="note">جارٍ تحميل الجلسات…</p>' : ui.ses.length ? `<div class="scroll"><table class="rtable"><thead><tr><th>التاريخ</th><th>المدة</th><th>الورد</th><th>خطوات</th><th>تكرار</th><th>أخطاء</th><th>مراجعة</th></tr></thead><tbody>${ui.ses.map(x => `<tr><td class="lead">${new Date(x.start).toLocaleString('ar', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</td><td data-l="المدة">${mins(x.sec || 0)}</td><td data-l="الورد">${x.ward ? esc(sname(x.ward.s)) + ' ' + AR(x.ward.f) + '–' + AR(x.ward.t) : '—'}${x.fin ? ' ★' : ''}</td><td data-l="خطوات">${AR(x.steps || 0)}</td><td data-l="تكرار">${AR(x.reps || 0)}</td><td data-l="أخطاء">${AR(x.errs || 0)}</td><td data-l="مراجعة">${(x.rev || []).map(r => (r.ok ? '✓ ' : '✗ ') + esc(sname(r.s)) + ' ' + AR(r.f) + '–' + AR(r.t)).join('، ') || '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note">لا جلسات بعد.</p>';
-  return header(1) + `
-  <div class="top"><span class="av lg">${esc([...s.n][0] || '')}</span><h2 class="ttl">${esc(s.n)}</h2>${statusBadge(st)}<button class="x" id="back" aria-label="رجوع">${IC.close}</button></div>
-  <div class="card linkcard"><h3>رابط الطالب</h3><div class="linkbox">${esc(studentUrl(s.id))}</div>
-  <div class="row"><button class="go" id="copy">انسخ رابطه</button><button class="go blue" id="edit">عدّل خطواته</button><a class="link" href="${esc(studentUrl(s.id))}" target="_blank" rel="noopener">افتح صفحته</a></div><p class="note" id="copied" role="status"></p></div>
-  <div class="figs"><div class="f3"><b>${mins(st.log?.[t]?.sec || 0)}</b><span>اليوم</span></div><div class="f1"><b>${AR(wardPct(st))}٪</b><span>من الورد الحالي</span></div><div class="f2"><b>${AR((st.done || []).length)}</b><span>وردًا أتقنها</span></div><div class="f4"><b>${AR(st.errs || 0)}</b><span>خطأ منذ البداية</span></div><div class="f5"><b>${AR(st.stars || 0)}</b><span>نجمة</span></div></div>
-  <div class="dgrid"><div class="card"><h3>الورد الحالي</h3>${st.ward ? `<p class="lead-p">سورة ${esc(sname(st.ward.s))} من ${AR(st.ward.f)} إلى ${AR(st.ward.t)}. ${st.fin ? 'أتمّه.' : `الخطوة ${AR((st.cur?.u || 0) + 1)} من ${AR(st.cur?.total || 0)}: ${esc(st.cur?.title || '')}، الآية ${AR(st.cur?.a || st.ward.f)}.`}</p><div class="prog"><i style="width:${wardPct(st)}%"></i></div>` : '<p class="note">لم يختر وردًا بعد.</p>'}
-   <p class="note">آخر دخول: ${ago(st.last)} · الطريقة: ${esc(METHODS[s.p]?.t || 'خاصة')} · القارئ: ${esc((RECITERS[s.rec] || RECITERS.husary_m).t)}</p></div>
-  <div class="card"><h3>دقائق الحفظ في آخر ١٤ يومًا</h3><div class="days">${days}</div></div>
-  <div class="card"><h3>أكثر الآيات تعثّرًا</h3>${errA.length ? errA.map(([k, n]) => { const [su, a] = k.split(':').map(Number); return `<div class="kv"><span>سورة ${esc(sname(su))}، الآية ${AR(a)}</span><b>${AR(n)} خطأ</b></div>`; }).join('') : '<p class="note">لا أخطاء مسجّلة.</p>'}</div>
-  <div class="card"><h3>المحفوظ والمراجعة</h3>${(st.done || []).length ? `<div class="scroll"><table class="rtable"><thead><tr><th>الورد</th><th>أُتقن في</th><th>آخر مراجعة</th></tr></thead><tbody>${st.done.slice().reverse().map(d => `<tr><td class="lead">سورة ${esc(sname(d.s))} ${AR(d.f)}–${AR(d.t)}</td><td data-l="أُتقن في">${d.at}</td><td data-l="آخر مراجعة">${d.last}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note">لم يتقن وردًا بعد.</p>'}</div>
+  const sesHTML = ui.ses === undefined ? '<p class="note">جارٍ تحميل الجلسات…</p>' : ui.ses.length ? `<div class="scroll"><table class="rtable"><thead><tr><th>التاريخ</th><th>المدة</th><th>الورد</th><th>خطوات</th><th>تكرار</th><th>أخطاء</th><th>مراجعة</th></tr></thead><tbody>${ui.ses.map(x => `<tr><td class="lead">${new Date(x.start).toLocaleString('ar', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</td><td data-l="المدة">${mins(x.sec || 0)}</td><td data-l="الورد">${x.ward ? esc(sname(x.ward.s)) + ' ' + AR(x.ward.f) + '–' + AR(x.ward.t) : '—'}${x.fin ? ' (أتمّه)' : ''}</td><td data-l="خطوات">${AR(x.steps || 0)}</td><td data-l="تكرار">${AR(x.reps || 0)}</td><td data-l="أخطاء">${AR(x.errs || 0)}</td><td data-l="مراجعة">${(x.rev || []).map(r => (r.ok ? 'أتقن ' : 'تعثّر ') + esc(sname(r.s)) + ' ' + AR(r.f) + '–' + AR(r.t)).join('، ') || '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note">لا جلسات بعد.</p>';
+  const url = studentUrl(s.id), canShare = !!navigator.share;
+  return header() + `
+  <div class="top"><span class="av lg">${esc([...s.n][0] || '')}</span><h2 class="ttl">${esc(s.n)}</h2>${statusBadge(s, st)}<button class="x" id="back" aria-label="رجوع">${IC.close}</button></div>
+  ${ui.justCreated ? `<div class="card created pop"><h3>${IC.check}أُنشئت صفحة ${esc(s.n)}. أرسل له رابطه الآن</h3><p class="note">يفتحه على جواله بلا حساب، ويختار ورده، ثم يتبع الخطوات التي اخترتها.</p></div>` : ''}
+  ${statusCard(s, st)}
+  <div class="card linkcard"><h3>رابط الطالب</h3><div class="linkbox">${esc(url)}</div>
+  <div class="row"><a class="go wa" href="${wa(linkMsg(s))}" target="_blank" rel="noopener">${IC.wa}أرسله بالواتساب</a>${canShare ? `<button class="go blue" id="shareB">${IC.share}مشاركة</button>` : ''}<button class="btn-soft" id="copy">${IC.copy}انسخ</button>${st.last ? `<a class="btn-soft" href="${wa(remindMsg(s, st))}" target="_blank" rel="noopener">${IC.wa}تذكير</a>` : ''}<a class="link" href="${esc(url)}" target="_blank" rel="noopener">افتح صفحته</a></div><p class="note" id="copied" role="status"></p></div>
+  <div class="dgrid">
+  <div class="card"><h3>الورد القادم المقرّر</h3><p class="note">يظهر للطالب اقتراحًا يبدأ به بضغطة واحدة، ويبقى له أن يختار غيره.</p>${s.tw ? `<p class="lead-p" style="margin-top:8px">المقرّر الآن: <b>${wardTxt(s.tw)}</b></p>` : ''}
+   ${wardPicker('tw', s.tw)}<p class="note err" id="tw-err"></p><div class="row"><button class="btn-pri" id="twB">حدّد الورد</button>${s.tw ? '<button class="link" id="twX">إلغاء التحديد</button>' : ''}</div><p class="note" id="tw-ok" role="status"></p></div>
+  <div class="card"><h3>رسالة تظهر للطالب</h3><p class="note">تظهر في أعلى صفحته، مثل: «أحسنت في تسميع اليوم» أو «ركّز على الآية ٣».</p>
+   <label for="nt-t" class="sr">نص الرسالة</label><textarea id="nt-t" maxlength="200" rows="2">${esc(s.nt?.t || '')}</textarea><div class="row"><button class="btn-pri" id="ntB">أرسل الرسالة</button>${s.nt?.t ? '<button class="link" id="ntX">احذفها</button>' : ''}</div><p class="note" id="nt-ok" role="status"></p></div>
+  </div>
+  <div class="figs"><div class="f3"><b>${mins(st.log?.[t]?.sec || 0)}</b><span>اليوم</span></div><div class="f1"><b>${AR(wardPct(st))}٪</b><span>من الورد الحالي</span></div><div class="f2"><b>${AR((st.done || []).length)}</b><span>وردًا أتمّها</span></div><div class="f4"><b>${AR(st.errs || 0)}</b><span>خطأ منذ البداية</span></div><div class="f5"><b>${AR(st.stars || 0)}</b><span>نجمة</span></div></div>
+  <div class="dgrid">
+  <div class="card"><h3>أكثر الآيات تعثّرًا</h3>${errAyatHTML(st)}</div>
+  <div class="card"><h3>دقائق الحفظ في آخر ١٤ يومًا</h3><div class="days">${days}</div><p class="note">الطريقة: ${esc(METHODS[s.p]?.t || 'خاصة')}، القارئ: ${esc((RECITERS[s.rec] || RECITERS.husary_m).t)}</p></div>
+  <div class="card wide2"><h3>المحفوظ والمراجعة</h3>${(st.done || []).length ? `<div class="scroll"><table class="rtable"><thead><tr><th>الورد</th><th>أتمّه في</th><th>آخر مراجعة</th><th>التسميع للمعلم</th></tr></thead><tbody>${st.done.slice().reverse().map(d => `<tr><td class="lead">${wardTxt(d)}</td><td data-l="أتمّه في">${d.at}</td><td data-l="آخر مراجعة">${d.last}</td><td data-l="التسميع للمعلم">${isApproved(s, d) ? `<span class="okt">${IC.check}اعتمدته</span>` : `<button class="mini ok" data-apk="${wardKey(d)}">اعتمد</button>`}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note">لم يتمّ وردًا بعد.</p>'}</div>
   <div class="card wide2"><h3>الجلسات</h3>${sesHTML}</div>
-  <div class="card wide2"><h3>خطواته الحالية</h3><div class="flow">${flowHTML(steps)}</div>
-   <div class="row"><button id="resetW" class="btn-soft${ui.reset ? ' warn' : ''}">${ui.reset ? 'اضغط مرة أخرى: يبدأ الورد الحالي من أوله' : 'أعد الورد الحالي من أوله'}</button></div></div></div>`;
+  <div class="card wide2"><h3>خطواته الحالية</h3><ul class="plain t">${stepsPlain(steps).map(x => `<li>${IC[x.k]}<span>${x.text}: ${x.where}</span></li>`).join('')}</ul>
+   ${s.lf ? '<p class="note">ويسمع كل آية من القارئ قبل أول قراءة لها (خيار منك).</p>' : ''}${s.ga ? '<p class="note">ولا ينتقل إلى ورد جديد حتى تعتمد تسميعه (خيار منك).</p>' : ''}
+   <div class="row"><button class="go blue" id="edit">عدّل خطواته</button>${st.ward && !st.fin ? `<button id="resetW" class="btn-soft${ui.reset ? ' warn' : ''}">${ui.reset ? 'اضغط مرة أخرى: يبدأ الورد الحالي من أوله' : 'أعد الورد الحالي من أوله'}</button>` : ''}</div></div></div>`;
 }
 function stepCard(st, i, len) {
   const [k, n, sc, N, fl] = st, K = KIND[k];
@@ -94,30 +159,56 @@ function stepCard(st, i, len) {
    <p class="note kd">${K.d}${K.multi ? ' (تُتخطّى إذا كان الورد آية واحدة)' : ''}</p>
    ${opts ? `<div class="cbs">${opts}</div>` : ''}</div>`;
 }
-function previewText(s) { const L = plan(s, { s: 78, f: 1, t: 4 }); const n = L.reduce((x, u) => x + u.n, 0); return `${AR(L.length)} خطوة، نحو ${AR(n)} قراءة وتسميع. ` + L.slice(0, 14).map(u => `${KIND[u.k].t} ${u.f === u.t ? AR(u.f) : AR(u.f) + '–' + AR(u.t)} ×${AR(u.n)}`).join('، ') + (L.length > 14 ? '…' : ''); }
+// what the student will see, in his words: the first units of a 3-ayah ward
+function studentPreview(s) {
+  const w = { s: 78, f: 1, t: 3 }, L = plan(s.s, w), n = 9;
+  return `<div class="phone"><div class="phone-h"><b>ورد تجريبي من ٣ آيات</b><span>${IC.clock}${aboutMin(estSec(L, w.s))}</span></div><ol>${s.lf ? '<li class="gate">قبل كل آية جديدة: يسمعها من القارئ</li>' : ''}${L.slice(0, n).map(u => `<li>${IC[u.f !== u.t && KIND[u.k].rec ? 'k' : u.k]}<span><b>${u.f === u.t ? 'الآية ' + AR(u.f) : 'الآيات ' + AR(u.f) + '–' + AR(u.t)}</b>${esc(unitTitle(u))}، ${times(u.n)}</span></li>`).join('')}</ol>${L.length > n ? `<p class="note">… ثم ${AR(L.length - n)} خطوة أخرى. المجموع ${AR(L.length)} خطوة.</p>` : ''}</div>`;
+}
+function methodCard(k, m, s, rc) {
+  const est = aboutMin(estSec(plan(m.s, SAMPLE), SAMPLE.s));
+  return `<label class="mcard"><input type="radio" name="meth" value="${k}"${k === s.p ? ' checked' : ''}><span class="mc-h"><b>${m.t}</b>${rc ? '<span class="badge good">مقترحة لمستواه</span>' : ''}</span>
+  <ul class="plain">${stepsPlain(m.s).map(x => `<li>${IC[x.k]}<span>${x.text}: ${x.where}</span></li>`).join('')}</ul>
+  <span class="note mc-t">${IC.clock}خمس آيات: ${est} تقريبًا</span>
+  <span class="src">المصدر: ${m.src.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(t)}</a>`).join('، ')}</span></label>`;
+}
 function vEdit() {
-  const s = ui.ed, M = METHODS[s.p];
-  return header(1) + `<div class="top"><h2 class="ttl">${s.isNew ? 'طالب جديد' : 'تعديل ' + esc(s.n)}</h2><button class="x" id="back" aria-label="رجوع">${IC.close}</button></div>
-  <form id="tf"><div class="card"><h3><span class="sn">١</span>الطالب والقارئ</h3><div class="grid2 g-res"><div><label for="t-n">اسم الطالب</label><input id="t-n" maxlength="30" autocomplete="off" value="${esc(s.n)}"></div>
-  <div><label for="t-rec">القارئ</label><select id="t-rec">${Object.entries(RECITERS).map(([k, r]) => `<option value="${k}"${k === (s.rec || 'husary_m') ? ' selected' : ''}>${r.t}</option>`).join('')}</select></div></div>
-  <p class="note">المصحف المعلّم أبطأ ويناسب الصغار والتلقين، والمصحف كامل متاح.</p></div>
-  <div class="card"><h3><span class="sn">٢</span>ابدأ من طريقة معروفة</h3><div class="methods">${Object.entries(METHODS).map(([k, m]) => `<label><input type="radio" name="meth" value="${k}"${k === s.p ? ' checked' : ''}><b>${m.t}</b><p>${m.d}</p><p class="src">المصدر: ${m.src.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(t)}</a>`).join('، ')}</p></label>`).join('')}</div></div>
-  <div class="card"><h3><span class="sn">٣</span>الخطوات بالترتيب</h3>
-  <p class="note">${M ? esc(M.gap) + ' ' : 'عدّلت الخطوات، فهي الآن طريقة خاصة بهذا الطالب. '}خطوات «كل آية» تتكرر مع كل آية جديدة، وخطوات الربط تأتي بعدها حسب ترتيبك.</p>
-  <div class="flow">${flowHTML(s.s)}</div>
-  <div>${s.s.map((st, i) => stepCard(st, i, s.s.length)).join('')}</div>
-  <div class="row addrow"><select id="addK" aria-label="نوع الخطوة الجديدة">${Object.entries(KIND).map(([k, K]) => `<option value="${k}">${K.t}</option>`).join('')}</select><button type="button" id="addStage" class="btn-pri">${IC.plus}أضف خطوة</button></div>
-  <div class="row"><button type="button" id="addWhole" class="btn-soft">${IC.plus}استماع للورد كاملًا في أوله</button><button type="button" id="addWholeEnd" class="btn-soft">${IC.plus}استماع للورد كاملًا في آخره</button></div></div>
-  <div class="card"><h3><span class="sn">٤</span>المراجعة</h3><div class="grid2"><div><label for="t-sq">أيام السبقي</label><input id="t-sq" type="number" min="1" max="30" value="${s.rv.sq}"></div><div><label for="t-mz">أوراد من المنزل كل يوم</label><input id="t-mz" type="number" min="0" max="10" value="${s.rv.mz}"></div></div>
-  <div class="preview"><b>معاينة: ورد من ٤ آيات</b><p class="note" id="pv">${previewText(s.s)}</p></div></div>
+  const s = ui.ed, M = METHODS[s.p], lv = LEVELS[s.lv], rcs = lv?.rc || [];
+  const order = Object.keys(METHODS).sort((a, b) => (rcs.includes(b) ? 1 : 0) - (rcs.includes(a) ? 1 : 0));
+  return header() + `<div class="top"><h2 class="ttl">${s.isNew ? 'طالب جديد' : 'تعديل ' + esc(s.n)}</h2><button class="x" id="back" aria-label="رجوع">${IC.close}</button></div>
+  <form id="tf"><div class="edgrid"><div>
+  <div class="card"><h3><span class="sn">١</span>اسم الطالب</h3><input id="t-n" maxlength="30" autocomplete="off" value="${esc(s.n)}" aria-label="اسم الطالب" placeholder="مثل: عبدالله"></div>
+  <div class="card"><h3><span class="sn">٢</span>كيف يقرأ من المصحف؟</h3><p class="note">نقترح لك طريقة الحفظ والإعدادات المناسبة لمستواه، ويمكنك تغييرها.</p>
+   <div class="levels">${Object.entries(LEVELS).map(([k, L]) => `<label class="lvl"><input type="radio" name="lv" value="${k}"${k === s.lv ? ' checked' : ''}>${IC[L.ic]}<span><b>${L.t}</b><span class="note">${L.d}</span></span></label>`).join('')}</div></div>
+  <div class="card"><h3><span class="sn">٣</span>طريقة الحفظ</h3><p class="note">${s.p === 'x' ? 'عدّلت الخطوات يدويًا، فهي الآن طريقة خاصة بهذا الطالب. اختر طريقة لتبدأ منها من جديد.' : 'كل طريقة لها مصدر. اختر واحدة، وما سيفعله الطالب مكتوب تحتها.'}</p>
+   <div class="methods">${order.map(k => methodCard(k, METHODS[k], s, rcs.includes(k))).join('')}</div>
+   ${M ? `<p class="note gapn">${esc(M.gap)}</p>` : ''}</div>
+  <div class="card"><h3><span class="sn">٤</span>خيارات المعلم</h3>
+   <label class="cb big"><input type="checkbox" id="t-lf"${s.lf ? ' checked' : ''}><span><b>يسمع كل آية من القارئ قبل أن يبدأ بها</b><span class="note">لمن يقرأ بضعف، حتى لا يحفظ الآية بقراءة خاطئة. هذا خيار منك وليس جزءًا من الطريقة.</span></span></label>
+   <label class="cb big"><input type="checkbox" id="t-ga"${s.ga ? ' checked' : ''}><span><b>لا ينتقل إلى ورد جديد حتى أعتمد تسميعه</b><span class="note">بعد أن يتمّ ورده يراجعه حتى يسمّعه لك في الحلقة وتعتمده من صفحتك.</span></span></label>
+   <label for="t-rec">القارئ</label><select id="t-rec">${Object.entries(RECITERS).map(([k, r]) => `<option value="${k}"${k === (s.rec || 'husary_m') ? ' selected' : ''}>${r.t}</option>`).join('')}</select>
+   <p class="note">المصحف المعلّم أبطأ ويناسب الصغار والتلقين.</p></div>
+  <details class="card adv" id="adv"${ui.adv ? ' open' : ''}><summary>تخصيص متقدم: الخطوات والمراجعة</summary>
+   <p class="note" style="margin-top:10px">خطوات «كل آية» تتكرر مع كل آية جديدة، وخطوات الربط تأتي بعدها حسب ترتيبك. أي تعديل هنا يجعل الطريقة خاصة بهذا الطالب.</p>
+   <div class="flow">${flowHTML(s.s)}</div>
+   <div>${s.s.map((st, i) => stepCard(st, i, s.s.length)).join('')}</div>
+   <div class="row addrow"><select id="addK" aria-label="نوع الخطوة الجديدة">${Object.entries(KIND).map(([k, K]) => `<option value="${k}">${K.t}</option>`).join('')}</select><button type="button" id="addStage" class="btn-pri">${IC.plus}أضف خطوة</button></div>
+   <div class="row"><button type="button" id="addWhole" class="btn-soft">${IC.plus}استماع للورد كاملًا في أوله</button><button type="button" id="addWholeEnd" class="btn-soft">${IC.plus}استماع للورد كاملًا في آخره</button></div>
+   <h3 style="margin-top:22px">المراجعة</h3><div class="grid2"><div><label for="t-sq">أيام السبقي</label><input id="t-sq" type="number" min="1" max="30" value="${s.rv.sq}"></div><div><label for="t-mz">أوراد من المنزل كل يوم</label><input id="t-mz" type="number" min="0" max="10" value="${s.rv.mz}"></div></div>
+   <p class="note">«السبقي»: ما حفظه في هذه الأيام الأخيرة يراجعه كل يوم. «المنزل»: محفوظه القديم يراجع منه هذا العدد كل يوم بالتناوب.</p></details>
+  </div><aside class="pvcol"><div class="card sticky"><h3>ما سيراه الطالب</h3><div id="pv">${studentPreview(s)}</div></div></aside></div>
   <div class="savebar"><p class="note err" id="t-err"></p>
-  <div class="row"><button class="go blue" type="submit">${s.isNew ? 'احفظ وأنشئ الرابط' : 'احفظ (يصل التعديل للطالب مباشرة)'}</button>${s.isNew ? '' : `<button type="button" id="del" class="link danger">${ui.del ? 'اضغط مرة أخرى للحذف' : 'حذف الطالب'}</button>`}</div></div></form>`;
+  <div class="row"><button class="go blue" type="submit">${s.isNew ? 'احفظ وأنشئ رابطه' : 'احفظ (يصل التعديل للطالب مباشرة)'}</button>${s.isNew ? '' : `<button type="button" id="del" class="link danger">${ui.del ? 'اضغط مرة أخرى للحذف' : 'حذف الطالب'}</button>`}</div></div></form>`;
 }
 function vSignIn() {
-  return `<div class="signin"><div class="hero"><div class="brand">${IC.logo}<div><h1>معين الحفظ</h1><p>صفحة المعلم</p></div></div></div><div class="ward"><h2>سجّل دخولك</h2><p class="note">تدخل بحساب Google لتضيف طلابك وتتابع جلساتهم.</p><button class="go blue" id="in">الدخول بحساب Google</button><p class="note" id="inerr" role="status"></p></div></div>`;
+  return `<div class="signin"><div class="hero"><div class="brand">${IC.logo}<div><h1>معين الحفظ</h1><p>صفحة المعلم</p></div></div></div><div class="ward"><h2>تابع حفظ طلابك من جوالك</h2>
+  <ul class="plain si"><li>${IC.l}<span>ترتّب لكل طالب خطوات حفظه حسب مستواه</span></li><li>${IC.k}<span>يحفظ في البيت خطوة خطوة مع تلاوة القارئ</span></li><li>${IC.t}<span>ترى من حفظ اليوم ومن ينتظر أن يسمّع لك</span></li></ul>
+  <button class="go blue" id="in">الدخول بحساب Google</button><p class="note">لا يحتاج الطلاب إلى حساب؛ يفتح كل طالب رابطه الخاص.</p><p class="note err" id="inerr" role="status"></p></div></div>`;
 }
 
 async function draw() {
+  const ae = document.activeElement;
+  if (me && view === 'student' && !ui.force && ae && app.contains(ae) && ae.matches('textarea,input,select')) { ui.pend = 1; return; } // do not wipe what the teacher is typing
+  ui.force = 0;
   const y = scrollY;
   if (!me) app.innerHTML = vSignIn();
   else if (view === 'edit') app.innerHTML = vEdit();
@@ -125,36 +216,54 @@ async function draw() {
   else app.innerHTML = vHome();
   if (ui.keepScroll) { scrollTo(0, y); ui.keepScroll = false; }
 }
-const redrawKeep = () => { ui.keepScroll = true; draw(); };
+const redrawKeep = () => { ui.keepScroll = true; ui.force = 1; draw(); };
+document.addEventListener('focusout', () => { if (ui.pend) { ui.pend = 0; setTimeout(() => { if (!app.contains(document.activeElement) || !document.activeElement.matches('textarea,input,select')) { ui.keepScroll = true; draw(); } else ui.pend = 1; }, 50); } });
 
 /* ---------- data wiring ---------- */
 function watchAll() {
   D.watchMyStudents(me.uid, L => {
     list = L;
-    for (const s of L) if (!unsub[s.id]) unsub[s.id] = D.watchState(s.id, st => { states[s.id] = st; if (view !== 'edit') draw(); }) || 1;
-    if (view !== 'edit') draw();
+    for (const s of L) if (!unsub[s.id]) unsub[s.id] = D.watchState(s.id, st => { states[s.id] = st; if (view !== 'edit') { ui.keepScroll = true; draw(); } }) || 1;
+    if (view !== 'edit') { ui.keepScroll = true; draw(); }
   }, e => { app.innerHTML = header() + `<div class="card"><p>تعذّر الاتصال بقاعدة البيانات: ${esc(e.code || e.message)}</p></div>`; });
 }
-async function openStudent(id) { sel = id; view = 'student'; ui = {}; await draw(); scrollTo(0, 0); ui.ses = await D.listSessions(id).catch(() => []); if (view === 'student' && sel === id) redrawKeep(); }
+async function openStudent(id, extra) { sel = id; view = 'student'; ui = { ...(extra || {}), force: 1 }; await draw(); scrollTo(0, 0); ui.ses = await D.listSessions(id).catch(() => []); if (view === 'student' && sel === id) redrawKeep(); }
 
 /* ---------- editor helpers ---------- */
-function readTop() { const s = ui.ed; if (!s || !$('#t-n')) return; s.n = $('#t-n').value.trim(); s.rec = $('#t-rec').value; s.rv = { sq: Math.max(1, +$('#t-sq').value || 7), mz: Math.max(0, +$('#t-mz').value || 0) }; }
+function readTop() { const s = ui.ed; if (!s || !$('#t-n')) return; s.n = $('#t-n').value.trim(); s.rec = $('#t-rec').value; s.lf = $('#t-lf').checked ? 1 : 0; s.ga = $('#t-ga').checked ? 1 : 0; s.rv = { sq: Math.max(1, +$('#t-sq').value || 7), mz: Math.max(0, +$('#t-mz').value || 0) }; }
 function markCustom() { const s = ui.ed, M = METHODS[s.p]; if (M && JSON.stringify(M.s) !== JSON.stringify(s.s)) s.p = 'x'; }
-function newEd() { const M = METHODS.m6446; return { isNew: 1, id: uid(), n: '', p: 'm6446', s: M.s.map(x => [...x]), rv: { sq: 7, mz: 1 }, rec: 'husary_m' }; }
+function newEd() { const M = METHODS.m6446; return { isNew: 1, id: uid(), n: '', p: 'm6446', s: M.s.map(x => [...x]), rv: { sq: 7, mz: 1 }, rec: 'husary_m', lv: '', lf: 0, ga: 0 }; }
+function readWard(pre) { const s = +$(`#${pre}-s`).value, f = +$(`#${pre}-f`).value, t = +$(`#${pre}-t`).value, n = Q[s - 1].v.length; return f >= 1 && t >= f && t <= n ? { s, f, t } : (($(`#${pre}-err`) || {}).textContent = `اختر آيات بين ١ و${AR(n)}، و«إلى» لا تقل عن «من».`, null); }
 
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   const id = b.id;
   if (id === 'in') { try { await D.signIn(); } catch (err) { $('#inerr').textContent = 'تعذّر الدخول: ' + (err.code || err.message); } return; }
   if (id === 'out') return D.signOut();
-  if (id === 'new') { ui = { ed: newEd() }; view = 'edit'; draw(); return scrollTo(0, 0); }
+  if (id === 'new' || id === 'new2') { ui = { ed: newEd() }; view = 'edit'; draw(); return scrollTo(0, 0); }
   if (b.dataset.open) return openStudent(b.dataset.open);
-  if (id === 'back') { view = view === 'edit' && !ui.ed?.isNew ? 'student' : 'home'; if (view === 'student') return openStudent(sel); ui = {}; return draw(); }
+  if (id === 'back') { view = view === 'edit' && !ui.ed?.isNew ? 'student' : 'home'; if (view === 'student') return openStudent(sel); ui = { force: 1 }; draw(); return scrollTo(0, 0); }
+  // actions that work from the home list and the student page
+  if (b.dataset.ap || b.dataset.apk) {
+    const s = list.find(x => x.id === (b.dataset.ap || sel)), k = b.dataset.apk || wardKey(states[s.id]?.ward);
+    b.disabled = true; await saveStu(s, { ap: { ...(s.ap || {}), [k]: Date.now() } }).catch(err => alert('تعذّر الحفظ: ' + (err.code || err.message))); ui.rd = null; return redrawKeep();
+  }
+  if (b.dataset.rd) {
+    const s = list.find(x => x.id === b.dataset.rd), st = states[s.id];
+    if (ui.rd !== s.id) { ui.rd = s.id; return redrawKeep(); }
+    const ap = { ...(s.ap || {}) }; delete ap[wardKey(st.ward)];
+    await saveStu(s, { ap, rs: { at: Date.now(), w: st.ward } }).catch(err => alert('تعذّر الحفظ: ' + (err.code || err.message))); ui.rd = null; return redrawKeep();
+  }
   if (view === 'student') {
-    const s = list.find(x => x.id === sel);
+    const s = list.find(x => x.id === sel), st = states[s.id];
     if (id === 'copy') navigator.clipboard?.writeText(studentUrl(s.id)).then(() => $('#copied').textContent = 'نُسخ الرابط.', () => $('#copied').textContent = 'تعذّر النسخ؛ حدّد الرابط وانسخه.');
-    if (id === 'edit') { ui = { ed: { ...JSON.parse(JSON.stringify(s)), s: stepsFromDoc(s.s), rv: s.rv || { sq: 7, mz: 1 } } }; view = 'edit'; draw(); scrollTo(0, 0); }
-    if (id === 'resetW') { if (!ui.reset) { ui.reset = 1; return redrawKeep(); } const st = states[s.id]; if (st) { st.u = 0; st.c = 0; st.fin = 0; st.cur = null; await D.saveState(s.id, st); } ui.reset = 0; redrawKeep(); }
+    if (id === 'shareB') navigator.share({ title: 'معين الحفظ', text: linkMsg(s).replace(studentUrl(s.id), '').trim(), url: studentUrl(s.id) }).catch(() => { });
+    if (id === 'edit') { const { id: _i, ...doc } = JSON.parse(JSON.stringify(s)); ui = { ed: { ...doc, id: s.id, s: stepsFromDoc(s.s), rv: s.rv || { sq: 7, mz: 1 }, orig: JSON.stringify(stepsFromDoc(s.s)) } }; view = 'edit'; draw(); scrollTo(0, 0); }
+    if (id === 'resetW') { if (!ui.reset) { ui.reset = 1; return redrawKeep(); } if (st?.ward) await saveStu(s, { rs: { at: Date.now(), w: st.ward } }); ui.reset = 0; redrawKeep(); }
+    if (id === 'twB') { const w = readWard('tw'); if (!w) return; await saveStu(s, { tw: w }); ui.force = 1; await draw(); $('#tw-ok').textContent = 'حُدّد الورد، وسيظهر للطالب.'; }
+    if (id === 'twX') { await saveStu(s, { tw: null }); redrawKeep(); }
+    if (id === 'ntB') { const t = $('#nt-t').value.trim(); await saveStu(s, { nt: t ? { t, at: Date.now() } : null }); ui.force = 1; await draw(); if (t) $('#nt-ok').textContent = 'وصلت الرسالة إلى صفحة الطالب.'; }
+    if (id === 'ntX') { await saveStu(s, { nt: null }); redrawKeep(); }
     return;
   }
   if (view === 'edit') {
@@ -164,12 +273,14 @@ document.addEventListener('click', async e => {
     if (b.dataset.sd != null) { readTop(); if (S_.length > 1) { S_.splice(+b.dataset.sd, 1); markCustom(); } return redrawKeep(); }
     if (b.dataset.up != null) { readTop(); const i = +b.dataset.up; [S_[i - 1], S_[i]] = [S_[i], S_[i - 1]]; markCustom(); return redrawKeep(); }
     if (b.dataset.dn != null) { readTop(); const i = +b.dataset.dn; [S_[i + 1], S_[i]] = [S_[i], S_[i + 1]]; markCustom(); return redrawKeep(); }
-    if (id === 'del') { if (!ui.del) { ui.del = 1; return redrawKeep(); } await D.deleteStudent(ui.ed.id, me.uid); ui = {}; view = 'home'; return draw(); }
+    if (id === 'del') { if (!ui.del) { ui.del = 1; return redrawKeep(); } await D.deleteStudent(ui.ed.id, me.uid); ui = { force: 1 }; view = 'home'; return draw(); }
   }
 });
+document.addEventListener('toggle', e => { if (e.target.id === 'adv') ui.adv = e.target.open; }, true);
 document.addEventListener('change', e => {
   if (view !== 'edit') return;
   const el = e.target, s = ui.ed;
+  if (el.name === 'lv') { readTop(); const L = LEVELS[el.value]; s.lv = el.value; s.p = L.p; s.s = METHODS[L.p].s.map(x => [...x]); s.lf = L.lf; if (L.rec) s.rec = L.rec; return redrawKeep(); }
   if (el.name === 'meth') { readTop(); const M = METHODS[el.value]; s.p = el.value; s.s = M.s.map(x => [...x]); return redrawKeep(); }
   if (el.dataset.f) {
     const i = +el.dataset.i, st = s.s[i], f = el.dataset.f;
@@ -182,21 +293,23 @@ document.addEventListener('change', e => {
   if (el.dataset.fb) { const [i, bit] = el.dataset.fb.split(':').map(Number); s.s[i][4] = el.checked ? (s.s[i][4] | bit) : (s.s[i][4] & ~bit); markCustom(); }
   readTop();
   const fl = $('.flow'); if (fl) fl.innerHTML = flowHTML(s.s);
-  const pv = $('#pv'); if (pv) pv.textContent = previewText(s.s);
+  const pv = $('#pv'); if (pv) pv.innerHTML = studentPreview(s);
   if (s.p === 'x') document.querySelectorAll('[name=meth]').forEach(r => r.checked = false);
 });
 document.addEventListener('submit', async e => {
   e.preventDefault(); if (e.target.id !== 'tf') return;
   readTop(); const s = ui.ed;
-  if (!s.n) return $('#t-err').textContent = 'اكتب اسم الطالب.';
-  const doc = { teacher: me.uid, n: s.n, p: s.p, s: stepsToDoc(s.s), rv: s.rv, rec: s.rec || 'husary_m', created: s.created || Date.now() };
-  try { await D.saveStudent(s.id, doc); } catch (err) { return $('#t-err').textContent = 'تعذّر الحفظ: ' + (err.code || err.message); }
-  openStudent(s.id);
+  if (!s.n) { $('#t-err').textContent = 'اكتب اسم الطالب.'; return $('#t-n').focus(); }
+  const changed = s.isNew || s.orig !== JSON.stringify(s.s);
+  const { isNew, orig, id, ...rest } = s;
+  const doc = { ...rest, teacher: me.uid, n: s.n, p: s.p, s: stepsToDoc(s.s), rv: s.rv, rec: s.rec || 'husary_m', lv: s.lv || '', lf: s.lf ? 1 : 0, ga: s.ga ? 1 : 0, created: s.created || Date.now(), sv: changed ? Date.now() : (s.sv ?? s.updated ?? Date.now()) };
+  try { await D.saveStudent(s.id, JSON.parse(JSON.stringify(doc))); } catch (err) { return $('#t-err').textContent = 'تعذّر الحفظ: ' + (err.code || err.message); }
+  openStudent(s.id, isNew ? { justCreated: 1 } : null);
 });
 
 document.addEventListener('mueen-install', () => { if (me && view === 'home') redrawKeep(); });
 /* ---------- boot ---------- */
 (async () => {
   try { await Promise.all([loadQuran(), D.init()]); } catch (e) { app.innerHTML = '<p class="loading">تعذّر التحميل. تأكد من الاتصال ثم أعد فتح الصفحة.</p>'; return; }
-  D.onUser(u => { me = u; list = []; states = {}; unsub = {}; view = 'home'; ui = {}; if (u) watchAll(); draw(); });
+  D.onUser(u => { me = u; list = []; states = {}; unsub = {}; view = 'home'; ui = { force: 1 }; if (u) watchAll(); draw(); });
 })();
