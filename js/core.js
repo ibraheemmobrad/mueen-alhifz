@@ -191,4 +191,4 @@ document.addEventListener('click', async e => {
   deferred.prompt(); await deferred.userChoice.catch(() => { }); deferred = null;
   document.querySelectorAll('.install').forEach(x => x.remove());
 });
-if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => { }));
