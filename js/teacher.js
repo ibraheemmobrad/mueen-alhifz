@@ -27,8 +27,7 @@ function statusBadge(st) {
 
 /* ---------- views ---------- */
 function header(sub) {
-  return `<div class="hero" style="padding-bottom:${sub ? 22 : 70}px"><h1>معين الحفظ</h1>
-  <div class="who"><p style="margin:0">صفحة المعلم${me?.displayName ? ': ' + esc(me.displayName) : ''}</p><button id="out">تسجيل الخروج</button></div></div>
+  return `<header class="appbar"><div class="brand">${IC.logo}<div><h1>معين الحفظ</h1><p>صفحة المعلم${me?.displayName ? ': ' + esc(me.displayName) : ''}</p></div></div><button id="out">تسجيل الخروج</button></header>
   ${D.mode === 'demo' ? '<div class="banner">وضع تجريبي: البيانات محفوظة في هذا المتصفح فقط حتى يُربط التطبيق بقاعدة البيانات.</div>' : ''}`;
 }
 function vHome() {
@@ -38,20 +37,20 @@ function vHome() {
   const minsToday = rows.reduce((x, s) => x + (states[s.id]?.log?.[t]?.sec || 0), 0);
   const absent = rows.filter(s => { const l = states[s.id]?.last; return !l || Date.now() - l > 2 * 86400000; }).length;
   return header() + `
-  <div class="ward"><div class="row" style="margin-top:0"><button class="go" id="new" style="margin:0">+ طالب جديد</button></div>
-  <div class="figs"><div><b>${AR(list.length)}</b><span>طالبًا</span></div><div><b>${AR(active)}</b><span>حفظوا اليوم</span></div><div><b>${mins(minsToday)}</b><span>مجموع دقائق اليوم</span></div><div><b style="color:${absent ? 'var(--bad)' : 'inherit'}">${AR(absent)}</b><span>غائبون يومين أو أكثر</span></div></div></div>
+  <section class="dash"><div class="dash-h"><h2>طلابك</h2><button class="go" id="new">${IC.plus}طالب جديد</button></div>
+  <div class="figs"><div class="f1"><b>${AR(list.length)}</b><span>طالبًا</span></div><div class="f2"><b>${AR(active)}</b><span>حفظوا اليوم</span></div><div class="f3"><b>${mins(minsToday)}</b><span>مجموع دقائق اليوم</span></div><div class="f4${absent ? ' alert' : ''}"><b>${AR(absent)}</b><span>غائبون يومين أو أكثر</span></div></div></section>
   <div class="tgrid">${rows.map(s => { const st = states[s.id], L = st?.log?.[t], dc = dueCount(s, st);
-    return `<button class="scard" data-open="${s.id}"><h3>${esc(s.n)} ${statusBadge(st)}</h3>
-    <div class="note">${st?.ward ? `سورة ${esc(sname(st.ward.s))} ${AR(st.ward.f)}–${AR(st.ward.t)}` : 'لم يختر وردًا بعد'}</div>
+    return `<button class="scard" data-open="${s.id}"><div class="sc-h"><span class="av">${esc([...s.n][0] || '')}</span><div class="grow"><h3>${esc(s.n)}</h3>
+    <div class="note">${st?.ward ? `سورة ${esc(sname(st.ward.s))} ${AR(st.ward.f)}–${AR(st.ward.t)}` : 'لم يختر وردًا بعد'}</div></div>${statusBadge(st)}</div>
     <div class="prog" aria-label="إنجاز الورد ${wardPct(st)}٪"><i style="width:${wardPct(st)}%"></i></div>
     <div class="kv"><span>الآن</span><b>${st?.fin ? 'أتمّ الورد' : esc(st?.cur?.title ? st.cur.title + ' · آية ' + AR(st.cur.a) : '—')}</b></div>
     <div class="kv"><span>اليوم</span><b>${mins(L?.sec || 0)} · ${AR(L?.steps || 0)} خطوة · ${AR(L?.errs || 0)} خطأ</b></div>
-    <div class="kv"><span>المراجعة</span><b>${dc.due ? `<span style="color:var(--bad)">${AR(dc.due)} مستحقة</span>` : 'لا شيء مستحق'}</b></div>
+    <div class="kv"><span>المراجعة</span><b>${dc.due ? `<span class="due">${AR(dc.due)} مستحقة</span>` : 'لا شيء مستحق'}</b></div>
     <div class="kv"><span>آخر دخول</span><b>${ago(st?.last)}</b></div></button>`; }).join('')}</div>
-  ${list.length ? '' : '<div class="card"><p style="margin:0">لم تضف طلابًا بعد. اضغط «طالب جديد»، واضبط خطواته، ثم أرسل له رابطه.</p></div>'}
+  ${list.length ? '' : '<div class="card empty"><p>لم تضف طلابًا بعد. اضغط «طالب جديد»، واضبط خطواته، ثم أرسل له رابطه.</p></div>'}
   ${installCard()}
-  <div class="card"><h3 style="margin-top:0">أنواع الخطوات المتاحة</h3><div class="kinds">${Object.entries(KIND).map(([k, K]) => `<div>${IC[k].replace('<svg', '<svg width="40" height="40"')}<div><b>${K.t}</b><span class="note">${K.d}</span></div></div>`).join('')}</div></div>
-  <div class="card"><h3 style="margin-top:0">المراجعة: السبق والسبقي والمنزل</h3><p class="note" style="margin:0">«السبق» هو الورد الجديد، و«السبقي» ما حُفظ في الأيام الأخيرة ويُراجع كل يوم، و«المنزل» المحفوظ القديم يُراجع بالتناوب. المصدر: ${REVIEW_SRC.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(t)}</a>`).join('')}</p></div>`;
+  <div class="card"><h3>أنواع الخطوات المتاحة</h3><div class="kinds">${Object.entries(KIND).map(([k, K]) => `<div>${IC[k]}<div><b>${K.t}</b><span class="note">${K.d}</span></div></div>`).join('')}</div></div>
+  <div class="card"><h3>المراجعة: السبق والسبقي والمنزل</h3><p class="note">«السبق» هو الورد الجديد، و«السبقي» ما حُفظ في الأيام الأخيرة ويُراجع كل يوم، و«المنزل» المحفوظ القديم يُراجع بالتناوب. المصدر: ${REVIEW_SRC.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(t)}</a>`).join('')}</p></div>`;
 }
 async function vStudent() {
   const s = list.find(x => x.id === sel); if (!s) { view = 'home'; return vHome(); }
@@ -59,20 +58,20 @@ async function vStudent() {
   let days = ''; const mx = Math.max(60, ...Array.from({ length: 14 }, (_, i) => st.log?.[addDays(t, i - 13)]?.sec || 0));
   for (let i = 0; i < 14; i++) { const d = addDays(t, i - 13), sec = st.log?.[d]?.sec || 0; days += `<div class="${sec ? '' : 'z'}" title="${d}: ${mins(sec)}"><i style="height:${Math.max(2, 100 * sec / mx)}%"></i>${AR(+d.slice(8))}</div>`; }
   const errA = Object.entries(st.errAyat || {}).sort((a, b) => b[1] - a[1]).slice(0, 6);
-  const sesHTML = ui.ses === undefined ? '<p class="note">جارٍ تحميل الجلسات…</p>' : ui.ses.length ? `<div class="scroll"><table><thead><tr><th>التاريخ</th><th>المدة</th><th>الورد</th><th>خطوات</th><th>تكرار</th><th>أخطاء</th><th>مراجعة</th></tr></thead><tbody>${ui.ses.map(x => `<tr><td>${new Date(x.start).toLocaleString('ar', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</td><td>${mins(x.sec || 0)}</td><td>${x.ward ? esc(sname(x.ward.s)) + ' ' + AR(x.ward.f) + '–' + AR(x.ward.t) : '—'}${x.fin ? ' ★' : ''}</td><td>${AR(x.steps || 0)}</td><td>${AR(x.reps || 0)}</td><td>${AR(x.errs || 0)}</td><td>${(x.rev || []).map(r => (r.ok ? '✓ ' : '✗ ') + esc(sname(r.s)) + ' ' + AR(r.f) + '–' + AR(r.t)).join('، ') || '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note">لا جلسات بعد.</p>';
+  const sesHTML = ui.ses === undefined ? '<p class="note">جارٍ تحميل الجلسات…</p>' : ui.ses.length ? `<div class="scroll"><table class="rtable"><thead><tr><th>التاريخ</th><th>المدة</th><th>الورد</th><th>خطوات</th><th>تكرار</th><th>أخطاء</th><th>مراجعة</th></tr></thead><tbody>${ui.ses.map(x => `<tr><td class="lead">${new Date(x.start).toLocaleString('ar', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</td><td data-l="المدة">${mins(x.sec || 0)}</td><td data-l="الورد">${x.ward ? esc(sname(x.ward.s)) + ' ' + AR(x.ward.f) + '–' + AR(x.ward.t) : '—'}${x.fin ? ' ★' : ''}</td><td data-l="خطوات">${AR(x.steps || 0)}</td><td data-l="تكرار">${AR(x.reps || 0)}</td><td data-l="أخطاء">${AR(x.errs || 0)}</td><td data-l="مراجعة">${(x.rev || []).map(r => (r.ok ? '✓ ' : '✗ ') + esc(sname(r.s)) + ' ' + AR(r.f) + '–' + AR(r.t)).join('، ') || '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note">لا جلسات بعد.</p>';
   return header(1) + `
-  <div class="top"><h2 style="margin:0;font-size:30px;flex:1">${esc(s.n)}</h2>${statusBadge(st)}<button class="x" id="back" aria-label="رجوع">✕</button></div>
-  <div class="card" style="margin-top:0"><div class="linkbox">${esc(studentUrl(s.id))}</div>
+  <div class="top"><span class="av lg">${esc([...s.n][0] || '')}</span><h2 class="ttl">${esc(s.n)}</h2>${statusBadge(st)}<button class="x" id="back" aria-label="رجوع">${IC.close}</button></div>
+  <div class="card linkcard"><h3>رابط الطالب</h3><div class="linkbox">${esc(studentUrl(s.id))}</div>
   <div class="row"><button class="go" id="copy">انسخ رابطه</button><button class="go blue" id="edit">عدّل خطواته</button><a class="link" href="${esc(studentUrl(s.id))}" target="_blank" rel="noopener">افتح صفحته</a></div><p class="note" id="copied" role="status"></p></div>
-  <div class="figs"><div><b>${mins(st.log?.[t]?.sec || 0)}</b><span>اليوم</span></div><div><b>${AR(wardPct(st))}٪</b><span>من الورد الحالي</span></div><div><b>${AR((st.done || []).length)}</b><span>وردًا أتقنها</span></div><div><b>${AR(st.errs || 0)}</b><span>خطأ منذ البداية</span></div><div><b>${AR(st.stars || 0)}</b><span>نجمة</span></div></div>
-  <div class="card"><h3 style="margin-top:0">الورد الحالي</h3>${st.ward ? `<p style="margin:0">سورة ${esc(sname(st.ward.s))} من ${AR(st.ward.f)} إلى ${AR(st.ward.t)}. ${st.fin ? 'أتمّه.' : `الخطوة ${AR((st.cur?.u || 0) + 1)} من ${AR(st.cur?.total || 0)}: ${esc(st.cur?.title || '')}، الآية ${AR(st.cur?.a || st.ward.f)}.`}</p>` : '<p class="note" style="margin:0">لم يختر وردًا بعد.</p>'}
+  <div class="figs"><div class="f3"><b>${mins(st.log?.[t]?.sec || 0)}</b><span>اليوم</span></div><div class="f1"><b>${AR(wardPct(st))}٪</b><span>من الورد الحالي</span></div><div class="f2"><b>${AR((st.done || []).length)}</b><span>وردًا أتقنها</span></div><div class="f4"><b>${AR(st.errs || 0)}</b><span>خطأ منذ البداية</span></div><div class="f5"><b>${AR(st.stars || 0)}</b><span>نجمة</span></div></div>
+  <div class="dgrid"><div class="card"><h3>الورد الحالي</h3>${st.ward ? `<p class="lead-p">سورة ${esc(sname(st.ward.s))} من ${AR(st.ward.f)} إلى ${AR(st.ward.t)}. ${st.fin ? 'أتمّه.' : `الخطوة ${AR((st.cur?.u || 0) + 1)} من ${AR(st.cur?.total || 0)}: ${esc(st.cur?.title || '')}، الآية ${AR(st.cur?.a || st.ward.f)}.`}</p><div class="prog"><i style="width:${wardPct(st)}%"></i></div>` : '<p class="note">لم يختر وردًا بعد.</p>'}
    <p class="note">آخر دخول: ${ago(st.last)} · الطريقة: ${esc(METHODS[s.p]?.t || 'خاصة')} · القارئ: ${esc((RECITERS[s.rec] || RECITERS.husary_m).t)}</p></div>
-  <div class="card"><h3 style="margin-top:0">دقائق الحفظ في آخر ١٤ يومًا</h3><div class="days">${days}</div></div>
-  <div class="card"><h3 style="margin-top:0">أكثر الآيات تعثّرًا</h3>${errA.length ? errA.map(([k, n]) => { const [su, a] = k.split(':').map(Number); return `<div class="kv"><span>سورة ${esc(sname(su))}، الآية ${AR(a)}</span><b>${AR(n)} خطأ</b></div>`; }).join('') : '<p class="note" style="margin:0">لا أخطاء مسجّلة.</p>'}</div>
-  <div class="card"><h3 style="margin-top:0">المحفوظ والمراجعة</h3>${(st.done || []).length ? `<div class="scroll"><table><thead><tr><th>الورد</th><th>أُتقن في</th><th>آخر مراجعة</th></tr></thead><tbody>${st.done.slice().reverse().map(d => `<tr><td>سورة ${esc(sname(d.s))} ${AR(d.f)}–${AR(d.t)}</td><td>${d.at}</td><td>${d.last}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note" style="margin:0">لم يتقن وردًا بعد.</p>'}</div>
-  <div class="card"><h3 style="margin-top:0">الجلسات</h3>${sesHTML}</div>
-  <div class="card"><h3 style="margin-top:0">خطواته الحالية</h3><div class="flow">${flowHTML(steps)}</div>
-   <div class="row"><button id="resetW" style="background:var(--soft)">${ui.reset ? 'اضغط مرة أخرى: يبدأ الورد الحالي من أوله' : 'أعد الورد الحالي من أوله'}</button></div></div>`;
+  <div class="card"><h3>دقائق الحفظ في آخر ١٤ يومًا</h3><div class="days">${days}</div></div>
+  <div class="card"><h3>أكثر الآيات تعثّرًا</h3>${errA.length ? errA.map(([k, n]) => { const [su, a] = k.split(':').map(Number); return `<div class="kv"><span>سورة ${esc(sname(su))}، الآية ${AR(a)}</span><b>${AR(n)} خطأ</b></div>`; }).join('') : '<p class="note">لا أخطاء مسجّلة.</p>'}</div>
+  <div class="card"><h3>المحفوظ والمراجعة</h3>${(st.done || []).length ? `<div class="scroll"><table class="rtable"><thead><tr><th>الورد</th><th>أُتقن في</th><th>آخر مراجعة</th></tr></thead><tbody>${st.done.slice().reverse().map(d => `<tr><td class="lead">سورة ${esc(sname(d.s))} ${AR(d.f)}–${AR(d.t)}</td><td data-l="أُتقن في">${d.at}</td><td data-l="آخر مراجعة">${d.last}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note">لم يتقن وردًا بعد.</p>'}</div>
+  <div class="card wide2"><h3>الجلسات</h3>${sesHTML}</div>
+  <div class="card wide2"><h3>خطواته الحالية</h3><div class="flow">${flowHTML(steps)}</div>
+   <div class="row"><button id="resetW" class="btn-soft${ui.reset ? ' warn' : ''}">${ui.reset ? 'اضغط مرة أخرى: يبدأ الورد الحالي من أوله' : 'أعد الورد الحالي من أوله'}</button></div></div></div>`;
 }
 function stepCard(st, i, len) {
   const [k, n, sc, N, fl] = st, K = KIND[k];
@@ -84,38 +83,38 @@ function stepCard(st, i, len) {
   if (k === 'r') opts += cb(4, 'وقت أطول للترديد');
   if (k === 'p') opts += cb(16, 'إضاءة أبطأ');
   return `<div class="step">
-   <div class="stephead">${IC[k].replace('<svg', '<svg width="36" height="36"')}<b>الخطوة ${AR(i + 1)}</b>
-    <span class="mv"><button type="button" data-up="${i}" aria-label="إلى الأعلى"${i ? '' : ' disabled'}>↑</button><button type="button" data-dn="${i}" aria-label="إلى الأسفل"${i < len - 1 ? '' : ' disabled'}>↓</button><button type="button" data-sd="${i}" aria-label="حذف الخطوة">✕</button></span></div>
+   <div class="stephead">${IC[k]}<b>الخطوة ${AR(i + 1)}<small>${K.t}</small></b>
+    <span class="mv"><button type="button" data-up="${i}" aria-label="إلى الأعلى"${i ? '' : ' disabled'}>${IC.up}</button><button type="button" data-dn="${i}" aria-label="إلى الأسفل"${i < len - 1 ? '' : ' disabled'}>${IC.dn}</button><button type="button" data-sd="${i}" aria-label="حذف الخطوة" class="del">${IC.trash}</button></span></div>
    <div class="stepgrid">
     <div><label for="k${i}">النوع</label><select id="k${i}" data-f="k" data-i="${i}">${Object.entries(KIND).map(([kk, KK]) => `<option value="${kk}"${kk === k ? ' selected' : ''}>${KK.t}</option>`).join('')}</select></div>
     <div><label for="n${i}">${k === 'f' ? 'مرات الدورة الكاملة' : 'عدد المرات'}</label><input id="n${i}" data-f="n" data-i="${i}" type="number" min="1" max="50" value="${n}"></div>
     <div><label for="sc${i}">تُطبَّق على</label><select id="sc${i}" data-f="sc" data-i="${i}">${Object.entries(SCOPE).map(([s, l]) => `<option value="${s}"${s === sc ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
     ${NEEDN[sc] ? `<div><label for="N${i}">عدد الآيات</label><input id="N${i}" data-f="N" data-i="${i}" type="number" min="2" max="20" value="${N || 4}"></div>` : ''}
    </div>
-   <p class="note" style="margin:6px 0 0">${K.d}${K.multi ? ' (تُتخطّى إذا كان الورد آية واحدة)' : ''}</p>
+   <p class="note kd">${K.d}${K.multi ? ' (تُتخطّى إذا كان الورد آية واحدة)' : ''}</p>
    ${opts ? `<div class="cbs">${opts}</div>` : ''}</div>`;
 }
 function previewText(s) { const L = plan(s, { s: 78, f: 1, t: 4 }); const n = L.reduce((x, u) => x + u.n, 0); return `${AR(L.length)} خطوة، نحو ${AR(n)} قراءة وتسميع. ` + L.slice(0, 14).map(u => `${KIND[u.k].t} ${u.f === u.t ? AR(u.f) : AR(u.f) + '–' + AR(u.t)} ×${AR(u.n)}`).join('، ') + (L.length > 14 ? '…' : ''); }
 function vEdit() {
   const s = ui.ed, M = METHODS[s.p];
-  return header(1) + `<div class="top"><h2 style="margin:0;font-size:28px;flex:1">${s.isNew ? 'طالب جديد' : 'تعديل ' + esc(s.n)}</h2><button class="x" id="back" aria-label="رجوع">✕</button></div>
-  <form id="tf"><label for="t-n">اسم الطالب</label><input id="t-n" maxlength="30" autocomplete="off" value="${esc(s.n)}">
-  <label for="t-rec">القارئ</label><select id="t-rec">${Object.entries(RECITERS).map(([k, r]) => `<option value="${k}"${k === (s.rec || 'husary_m') ? ' selected' : ''}>${r.t}</option>`).join('')}</select>
-  <p class="note">المصحف المعلّم أبطأ ويناسب الصغار والتلقين، والمصحف كامل متاح.</p>
-  <label>ابدأ من طريقة معروفة</label><div class="methods">${Object.entries(METHODS).map(([k, m]) => `<label><input type="radio" name="meth" value="${k}"${k === s.p ? ' checked' : ''}><b>${m.t}</b><p>${m.d}</p><p class="src">المصدر: ${m.src.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(t)}</a>`).join('، ')}</p></label>`).join('')}</div>
-  <div class="card"><h3 style="margin-top:0">الخطوات بالترتيب</h3>
-  <p class="note" style="margin-top:0">${M ? esc(M.gap) + ' ' : 'عدّلت الخطوات، فهي الآن طريقة خاصة بهذا الطالب. '}خطوات «كل آية» تتكرر مع كل آية جديدة، وخطوات الربط تأتي بعدها حسب ترتيبك.</p>
+  return header(1) + `<div class="top"><h2 class="ttl">${s.isNew ? 'طالب جديد' : 'تعديل ' + esc(s.n)}</h2><button class="x" id="back" aria-label="رجوع">${IC.close}</button></div>
+  <form id="tf"><div class="card"><h3><span class="sn">١</span>الطالب والقارئ</h3><div class="grid2 g-res"><div><label for="t-n">اسم الطالب</label><input id="t-n" maxlength="30" autocomplete="off" value="${esc(s.n)}"></div>
+  <div><label for="t-rec">القارئ</label><select id="t-rec">${Object.entries(RECITERS).map(([k, r]) => `<option value="${k}"${k === (s.rec || 'husary_m') ? ' selected' : ''}>${r.t}</option>`).join('')}</select></div></div>
+  <p class="note">المصحف المعلّم أبطأ ويناسب الصغار والتلقين، والمصحف كامل متاح.</p></div>
+  <div class="card"><h3><span class="sn">٢</span>ابدأ من طريقة معروفة</h3><div class="methods">${Object.entries(METHODS).map(([k, m]) => `<label><input type="radio" name="meth" value="${k}"${k === s.p ? ' checked' : ''}><b>${m.t}</b><p>${m.d}</p><p class="src">المصدر: ${m.src.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(t)}</a>`).join('، ')}</p></label>`).join('')}</div></div>
+  <div class="card"><h3><span class="sn">٣</span>الخطوات بالترتيب</h3>
+  <p class="note">${M ? esc(M.gap) + ' ' : 'عدّلت الخطوات، فهي الآن طريقة خاصة بهذا الطالب. '}خطوات «كل آية» تتكرر مع كل آية جديدة، وخطوات الربط تأتي بعدها حسب ترتيبك.</p>
   <div class="flow">${flowHTML(s.s)}</div>
   <div>${s.s.map((st, i) => stepCard(st, i, s.s.length)).join('')}</div>
-  <div class="row"><select id="addK" aria-label="نوع الخطوة الجديدة" style="flex:1 1 180px;width:auto">${Object.entries(KIND).map(([k, K]) => `<option value="${k}">${K.t}</option>`).join('')}</select><button type="button" id="addStage">+ أضف خطوة</button></div>
-  <div class="row"><button type="button" id="addWhole">+ استماع للورد كاملًا في أوله</button><button type="button" id="addWholeEnd">+ استماع للورد كاملًا في آخره</button></div>
-  <h3>المراجعة</h3><div class="grid2"><div><label for="t-sq">أيام السبقي</label><input id="t-sq" type="number" min="1" max="30" value="${s.rv.sq}"></div><div><label for="t-mz">أوراد من المنزل كل يوم</label><input id="t-mz" type="number" min="0" max="10" value="${s.rv.mz}"></div></div>
-  <div class="card" style="background:var(--soft)"><b>معاينة: ورد من ٤ آيات</b><p class="note" id="pv" style="margin:4px 0 0">${previewText(s.s)}</p></div></div>
-  <p class="note" id="t-err" style="color:var(--bad)"></p>
-  <div class="row"><button class="go blue" type="submit">${s.isNew ? 'احفظ وأنشئ الرابط' : 'احفظ (يصل التعديل للطالب مباشرة)'}</button>${s.isNew ? '' : `<button type="button" id="del" class="link" style="color:var(--bad)">${ui.del ? 'اضغط مرة أخرى للحذف' : 'حذف الطالب'}</button>`}</div></form>`;
+  <div class="row addrow"><select id="addK" aria-label="نوع الخطوة الجديدة">${Object.entries(KIND).map(([k, K]) => `<option value="${k}">${K.t}</option>`).join('')}</select><button type="button" id="addStage" class="btn-pri">${IC.plus}أضف خطوة</button></div>
+  <div class="row"><button type="button" id="addWhole" class="btn-soft">${IC.plus}استماع للورد كاملًا في أوله</button><button type="button" id="addWholeEnd" class="btn-soft">${IC.plus}استماع للورد كاملًا في آخره</button></div></div>
+  <div class="card"><h3><span class="sn">٤</span>المراجعة</h3><div class="grid2"><div><label for="t-sq">أيام السبقي</label><input id="t-sq" type="number" min="1" max="30" value="${s.rv.sq}"></div><div><label for="t-mz">أوراد من المنزل كل يوم</label><input id="t-mz" type="number" min="0" max="10" value="${s.rv.mz}"></div></div>
+  <div class="preview"><b>معاينة: ورد من ٤ آيات</b><p class="note" id="pv">${previewText(s.s)}</p></div></div>
+  <div class="savebar"><p class="note err" id="t-err"></p>
+  <div class="row"><button class="go blue" type="submit">${s.isNew ? 'احفظ وأنشئ الرابط' : 'احفظ (يصل التعديل للطالب مباشرة)'}</button>${s.isNew ? '' : `<button type="button" id="del" class="link danger">${ui.del ? 'اضغط مرة أخرى للحذف' : 'حذف الطالب'}</button>`}</div></div></form>`;
 }
 function vSignIn() {
-  return `<div class="hero"><h1>معين الحفظ</h1><p>صفحة المعلم</p></div><div class="ward"><h2>سجّل دخولك</h2><p>تدخل بحساب Google لتضيف طلابك وتتابع جلساتهم.</p><button class="go blue" id="in">الدخول بحساب Google</button><p class="note" id="inerr" role="status"></p></div>`;
+  return `<div class="signin"><div class="hero"><div class="brand">${IC.logo}<div><h1>معين الحفظ</h1><p>صفحة المعلم</p></div></div></div><div class="ward"><h2>سجّل دخولك</h2><p class="note">تدخل بحساب Google لتضيف طلابك وتتابع جلساتهم.</p><button class="go blue" id="in">الدخول بحساب Google</button><p class="note" id="inerr" role="status"></p></div></div>`;
 }
 
 async function draw() {

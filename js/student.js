@@ -55,7 +55,7 @@ function hiddenBox(s, f, t) {
   if (ui.show) return rangeText(s, f, t);
   if (ui.help) { let left = ui.help, h = ''; for (let a = f; a <= t && left > 0; a++) { const w = wordsOf(s, a), k = Math.min(left, w.length); h += `<span class="peek">${esc(w.slice(0, k).join(' '))}</span>` + (k === w.length ? ` <span class="num">${AR(a)}</span> ` : ' …'); left -= k; } return h; }
   let chips = ''; for (let a = f; a <= t; a++) chips += `<span>${AR(a)}</span>`;
-  return `<div class="hid">${IC.eye}<br>${f === t ? 'الآية مخفية' : 'الآيات مخفية'}، سمّعها من حفظك<div class="chips">${chips}</div></div>`;
+  return `<div class="hid">${IC.eye}<p>${f === t ? 'الآية مخفية' : 'الآيات مخفية'}، سمّعها من حفظك</p><div class="chips">${chips}</div></div>`;
 }
 function beads(n, of) { if (of > 12) return ''; let h = ''; for (let i = 0; i < of; i++) h += `<i class="${i < n ? 'f' : ''}"></i>`; return `<div class="beads" aria-hidden="true">${h}</div>`; }
 
@@ -73,23 +73,23 @@ function dueReviews() {
 const U = () => plan(steps, P.ward);
 function sHome() {
   const w = P.ward, L = U(), u = L[P.u];
-  let stones = ''; for (let a = w.f; a <= w.t; a++) { const li = L.findIndex(x => x.last && x.a === a); const d = P.fin || (li >= 0 && li < P.u); const now = !P.fin && u && u.a === a && u.sc !== 'w' && u.sc !== 'b'; stones += `<div class="${d ? 'd' : now ? 'c' : ''}">${d ? '★' : AR(a)}</div>`; }
-  stones += `<div class="end ${P.fin ? 'd' : ''}">الورد<br>كاملًا</div>`;
+  let stones = ''; for (let a = w.f; a <= w.t; a++) { const li = L.findIndex(x => x.last && x.a === a); const d = P.fin || (li >= 0 && li < P.u); const now = !P.fin && u && u.a === a && u.sc !== 'w' && u.sc !== 'b'; stones += `<div class="${d ? 'd' : now ? 'c' : ''}">${d ? IC.starS : AR(a)}</div>`; }
+  stones += `<div class="end ${P.fin ? 'd' : ''}">${IC.starS}<span>الورد كاملًا</span></div>`;
   const due = dueReviews();
-  return `<div class="hero"><h1>أهلًا يا ${esc(cfg.n)}</h1><p>معك ${AR(P.stars || 0)} نجمة. طريقتك: ${esc(METHODS[cfg.p]?.t || 'طريقة خاصة من معلمك')}</p></div>
-  <div class="ward"><small>وردي</small><h2>سورة ${esc(sname(w.s))}</h2><div>من الآية ${AR(w.f)} إلى الآية ${AR(w.t)}</div>
-  ${P.fin ? `<button class="go green" id="newWard">اختر وردًا جديدًا</button>` : `<button class="go" id="start">${P.u ? 'أكمل' : 'ابدأ'}</button><div class="cnt" style="margin-top:8px">${AR(L.length)} خطوة في هذا الورد${P.u ? `، أنجزت ${AR(P.u)}` : ''}</div>`}
-  ${P.fin ? '' : `<div style="text-align:center"><button class="link" id="changeWard">تغيير الورد</button></div>`}</div>
+  return `<div class="hero"><h1>أهلًا يا ${esc(cfg.n)}</h1><div class="pills"><span class="pill gold">${IC.starS}معك ${AR(P.stars || 0)} نجمة</span><span class="pill">طريقتك: ${esc(METHODS[cfg.p]?.t || 'طريقة خاصة من معلمك')}</span></div></div>
+  <div class="ward"><small>وردي</small><h2>سورة ${esc(sname(w.s))}</h2><div class="range">من الآية ${AR(w.f)} إلى الآية ${AR(w.t)}</div>${!P.fin && P.u ? `<div class="prog"><i style="width:${Math.round(100 * P.u / L.length)}%"></i></div>` : ''}
+  ${P.fin ? `<button class="go green" id="newWard">اختر وردًا جديدًا</button>` : `<button class="go" id="start">${P.u ? 'أكمل' : 'ابدأ'}</button><div class="cnt">${AR(L.length)} خطوة في هذا الورد${P.u ? `، أنجزت ${AR(P.u)}` : ''}</div>`}
+  ${P.fin ? '' : `<div class="center"><button class="link" id="changeWard">تغيير الورد</button></div>`}</div>
   ${ui.flash ? `<div class="msg pop" role="status">${esc(ui.flash)}</div>` : ''}
-  ${due.map(d => `<div class="rev">${IC.m.replace('<svg', '<svg width="48" height="48"')}<div style="flex:1"><b>مراجعة ${d.kind}</b><span class="note">سورة ${esc(sname(d.s))} ${AR(d.f)}–${AR(d.t)}</span></div><button class="go blue" data-rv="${d.i}">راجع</button></div>`).join('')}
-  <div class="path">${stones}</div>${installCard()}`;
+  ${due.map(d => `<div class="rev">${IC.m}<div class="grow"><b>مراجعة ${d.kind}</b><span class="note">سورة ${esc(sname(d.s))} ${AR(d.f)}–${AR(d.t)}</span></div><button class="go blue" data-rv="${d.i}">راجع</button></div>`).join('')}
+  <div class="path" aria-hidden="true">${stones}</div>${installCard()}`;
 }
 function sWardForm(first) {
   const w = P.ward || { s: 78, f: 1, t: 5 };
-  return `${first ? `<div class="hero"><h1>أهلًا يا ${esc(cfg.n)}</h1><p>أرسل لك معلمك هذه الصفحة. اختر وردك لتبدأ.</p></div><div class="ward">` : `<div class="top"><h2 style="margin:0;font-size:28px;flex:1">اختر وردك</h2><button class="x" id="home" aria-label="رجوع">✕</button></div><div class="card" style="margin-top:0">`}
+  return `${first ? `<div class="hero"><h1>أهلًا يا ${esc(cfg.n)}</h1><p>أرسل لك معلمك هذه الصفحة. اختر وردك لتبدأ.</p></div><div class="ward">` : `<div class="top"><h2 class="ttl">اختر وردك</h2><button class="x" id="home" aria-label="رجوع">${IC.close}</button></div><div class="card">`}
   <form id="wf"><label for="w-s">السورة</label><select id="w-s">${SURAH_ORDER.map(i => `<option value="${i}"${i === w.s ? ' selected' : ''}>${AR(i)}. ${esc(Q[i - 1].n)}</option>`).join('')}</select>
   <div class="grid2"><div><label for="w-f">من الآية</label><input id="w-f" type="number" inputmode="numeric" min="1" value="${w.f}"></div><div><label for="w-t">إلى الآية</label><input id="w-t" type="number" inputmode="numeric" min="1" value="${w.t}"></div></div>
-  <p class="note" id="w-hint"></p><p class="note" id="w-err" style="color:var(--bad)"></p>
+  <p class="note" id="w-hint"></p><p class="note err" id="w-err"></p>
   ${!first && P.u ? '<p class="note">تغيير الورد يبدأ الحفظ من أول الورد الجديد.</p>' : ''}
   <button class="go blue" type="submit">احفظ الورد</button></form></div>`;
 }
@@ -130,7 +130,7 @@ function quizBody(u) {
   if (u.k === 'q') { const q = ui.q; return { paper: q.w.map((x, i) => i === q.wi ? (q.picked ? `<span class="okw">${esc(q.ans)}</span>` : '<span class="blank" style="width:2.5em"></span>') : esc(x)).join(' ') + ` <span class="num">${AR(q.a)}</span>`,
     act: q.picked ? `<button class="go blue" id="qNext">التالي</button>` : `<div class="opts">${q.opts.map((x, i) => `<button class="wchip big" data-op="${i}">${esc(x)}</button>`).join('')}</div>` }; }
   if (u.k === 'y') { const y = ui.y, order = []; for (let a = u.f; a < u.f + y.got; a++) order.push(a);
-    return { paper: `<div class="hid" style="font-size:18px">${order.length ? order.map(a => `<div style="font:var(--qs)/1.8 'Amiri Quran',serif;color:var(--ink)">${esc(wordsOf(s, a).slice(0, 4).join(' '))}… <span class="num">${AR(a)}</span></div>`).join('') : 'أيّ آية تأتي أولًا؟'}</div>`,
+    return { paper: `<div class="hid vorder">${order.length ? order.map(a => `<div style="font:var(--qs)/1.8 'Amiri Quran',serif;color:var(--ink)">${esc(wordsOf(s, a).slice(0, 4).join(' '))}… <span class="num">${AR(a)}</span></div>`).join('') : 'أيّ آية تأتي أولًا؟'}</div>`,
       act: `<div class="pool">${y.pool.filter(a => a >= u.f + y.got).map(a => `<button class="wchip vchip${ui.wrong === a ? ' no' : ''}" data-v="${a}">${esc(wordsOf(s, a).slice(0, 4).join(' '))}…</button>`).join('')}</div>` }; }
 }
 function sSession() {
@@ -139,7 +139,7 @@ function sSession() {
   const msg = ui.msg ? `<div class="msg ${ui.bad ? 'bad' : ''} pop" role="status">${esc(ui.msg)}</div>` : '';
   let paper, act; const small = [];
   if (K.quiz) { prepQuiz(u); const qb = quizBody(u); paper = qb.paper; act = qb.act; }
-  else if (ui.turn) paper = `<div class="hid" style="color:var(--ok)">دورك الآن، ردّد</div>`;
+  else if (ui.turn) paper = `<div class="hid yourturn">دورك الآن، ردّد</div>`;
   else if (u.k === 'p') paper = pointerText(w.s, u.f, u.t);
   else if (u.k === 'f') paper = ui.show ? rangeText(w.s, u.f, u.t) : fadeText(w.s, u.f, u.t, ui.fs || 1);
   else if (u.k === 'c') paper = ui.show ? rangeText(w.s, u.f, u.t) : ui.help ? hiddenBox(w.s, u.f, u.t) : cueText(w.s, u.f, u.t);
@@ -155,7 +155,7 @@ function sSession() {
   if (K.rec && u.k !== 'f' && !ui.show && (u.fl & 2)) small.push(`<button id="helpB">ساعدني بكلمة</button>`);
   if (u.k === 'f' && !ui.show && (u.fl & 2)) small.push(`<button id="showB">اعرض النص</button>`);
   const cnt = u.k === 'f' ? `<div class="cnt">المرحلة ${AR(ui.fs || 1)} من ٤ · ${AR(P.c)} من ${AR(u.n)}</div>` : `${beads(P.c, u.n)}<div class="cnt">${AR(P.c)} من ${AR(u.n)}</div>`;
-  return `<div class="top"><button class="x" id="home" aria-label="رجوع للرئيسية">✕</button><div class="bar"><i style="width:${pct}%"></i></div><span class="note">${AR(P.u + 1)}/${AR(L.length)}</span></div>
+  return `<div class="top"><button class="x" id="home" aria-label="رجوع للرئيسية">${IC.close}</button><div class="bar"><i style="width:${pct}%"></i></div><span class="stepno">${AR(P.u + 1)}/${AR(L.length)}</span></div>
   <div class="stepbadge">${IC[u.f !== u.t && K.rec ? 'k' : u.k]}<div><small>${unitWhere(u)}</small><h2>${unitTitle(u)}</h2></div></div>
   <div class="tip">${tipFor(u)}</div>${msg}
   <div class="paper ${ui.playing ? 'play' : ''} ${ui.turn ? 'turn' : ''}"><div>${paper}</div></div>
@@ -164,14 +164,14 @@ function sSession() {
 }
 function sReview() {
   const d = P.done[ui.rv], msg = ui.msg ? `<div class="msg ${ui.bad ? 'bad' : ''} pop">${esc(ui.msg)}</div>` : '';
-  return `<div class="top"><button class="x" id="home" aria-label="رجوع">✕</button><div style="flex:1"></div></div>
+  return `<div class="top"><button class="x" id="home" aria-label="رجوع">${IC.close}</button><div class="grow"></div></div>
   <div class="stepbadge">${IC.m}<div><small>مراجعة</small><h2>سورة ${esc(sname(d.s))}</h2></div></div>
   <div class="tip">سمّع من الآية ${AR(d.f)} إلى الآية ${AR(d.t)} من حفظك.</div>${msg}
   <div class="paper"><div>${hiddenBox(d.s, d.f, d.t)}</div></div>
   <div class="act">${ui.show && ui.bad ? `<button class="go blue" id="rdone">انتهيت، رجوع</button>` : `<div class="two"><button class="go green" id="rok">أتقنتها ✓</button><button class="go red" id="rbad">تعثّرت</button></div>`}
   <div class="small"><button id="rhear">${ui.playing ? 'إيقاف الصوت' : 'اسمع القارئ'}</button>${ui.show ? '' : `<button id="helpB">ساعدني بكلمة</button>`}</div></div>`;
 }
-const sParty = () => { const w = P.ward; return `<div class="party pop">${IC.star}<h2>ما شاء الله يا ${esc(cfg.n)}!</h2><p>أتقنت سورة ${esc(sname(w.s))} من الآية ${AR(w.f)} إلى ${AR(w.t)}.</p><p class="note">سمّعه لمعلمك في الحلقة. سيظهر لك في المراجعة.</p></div><button class="go" id="home">إلى الرئيسية</button>`; };
+const sParty = () => { const w = P.ward; return `<div class="party pop"><div class="medal">${IC.star}</div><h2>ما شاء الله يا ${esc(cfg.n)}!</h2><p>أتقنت سورة ${esc(sname(w.s))} من الآية ${AR(w.f)} إلى ${AR(w.t)}.</p><p class="note">سمّعه لمعلمك في الحلقة. سيظهر لك في المراجعة.</p></div><button class="go" id="home">إلى الرئيسية</button>`; };
 
 function draw() {
   if (!cfg) return;

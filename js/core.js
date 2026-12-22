@@ -6,7 +6,7 @@ export const uid = (n = 20) => { const a = 'abcdefghijkmnpqrstuvwxyz23456789'; c
 export const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 export const addDays = (s, n) => { const [y, m, d] = s.split('-').map(Number); const x = new Date(y, m - 1, d + n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
 export const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-export const bare = w => w.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '');
+export const bare = w => w.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640\u08F0-\u08F2]/g, '');
 export function ago(ms) {
   if (!ms) return 'لم يدخل بعد';
   const m = Math.round((Date.now() - ms) / 60000);
@@ -141,26 +141,37 @@ export const player = {
 };
 
 /* ---------- icons ---------- */
-const ci = (c, inner) => `<svg viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="28" fill="${c}"/>${inner}</svg>`;
-const SPK = '<path d="M15 23h7l9-7v24l-9-7h-7z" fill="#3a2a00"/><path d="M36 21c3 4 3 10 0 14M40 17c5 6 5 16 0 22" stroke="#3a2a00" stroke-width="3" fill="none" stroke-linecap="round"/>';
-const BOOK = '<path d="M12 18c6-2 11-1 16 3 5-4 10-5 16-3v21c-6-2-11-1-16 3-5-4-10-5-16-3z" fill="#fff"/><path d="M28 21v21" stroke="#2b59c3" stroke-width="2"/>';
-const SHUT = '<path d="M13 27c8 9 22 9 30 0" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/><path d="M18 32l-3 4M28 35v5M38 32l3 4" stroke="#fff" stroke-width="3" stroke-linecap="round"/>';
+// Step icons: a rounded tile in the step family's colour with a white line drawing.
+// Families: listening (amber), reading (blue), reciting from memory (teal), games (violet), linking ayat (coral).
+const ci = (c, inner) => `<svg viewBox="0 0 56 56" aria-hidden="true"><rect width="56" height="56" rx="18" fill="${c}"/><g fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">${inner}</g></svg>`;
+const AMB = '#E8922C', BLU = '#3A74D6', TEA = '#14907A', VIO = '#7C5CD6', COR = '#E0634E';
+const BOOK = '<path d="M28 20c-4-3-9-4-15-3v21c6-1 11 0 15 3 4-3 9-4 15-3V17c-6-1-11 0-15 3z"/><path d="M28 20v21"/>';
+const SHUT = '<path d="M13 25c8 9 22 9 30 0"/><path d="M17.5 31l-3 4.5M28 33.5v5.5M38.5 31l3 4.5"/>';
+const svg = (vb, inner, extra = '') => `<svg viewBox="${vb}" aria-hidden="true"${extra}>${inner}</svg>`;
 export const IC = {
-  h: ci('#ffc93c', SPK),
-  r: ci('#ffc93c', '<path d="M12 20h6l7-6v20l-7-6h-6z" fill="#3a2a00"/><path d="M33 22c6-6 14 0 10 6-2 3-6 4-8 8" stroke="#3a2a00" stroke-width="3.5" fill="none" stroke-linecap="round"/><circle cx="35" cy="42" r="2.5" fill="#3a2a00"/>'),
-  a: ci('#2b59c3', BOOK + '<circle cx="43" cy="14" r="7" fill="#ffc93c"/>'),
-  l: ci('#2b59c3', BOOK),
-  p: ci('#2b59c3', BOOK + '<path d="M15 44h26" stroke="#ffc93c" stroke-width="4" stroke-linecap="round"/>'),
-  f: ci('#22a861', '<path d="M12 28c8-10 24-10 32 0-8 10-24 10-32 0z" fill="none" stroke="#fff" stroke-width="3.5"/><path d="M28 20v16" stroke="#fff" stroke-width="3.5"/><circle cx="22" cy="28" r="4" fill="#fff"/>'),
-  c: ci('#22a861', SHUT + '<rect x="16" y="14" width="10" height="6" rx="3" fill="#fff"/>'),
-  m: ci('#22a861', SHUT),
-  t: ci('#22a861', '<circle cx="20" cy="22" r="6" fill="#fff"/><circle cx="37" cy="22" r="6" fill="#fff"/><path d="M10 40c2-7 18-7 20 0M27 40c2-7 18-7 20 0" fill="#fff"/>'),
-  o: ci('#7b4fd1', '<rect x="12" y="14" width="13" height="11" rx="3" fill="#fff"/><rect x="31" y="14" width="13" height="11" rx="3" fill="#fff"/><rect x="12" y="31" width="13" height="11" rx="3" fill="#fff"/><rect x="31" y="31" width="13" height="11" rx="3" fill="#fff" opacity=".5"/>'),
-  q: ci('#7b4fd1', '<rect x="11" y="18" width="34" height="20" rx="5" fill="none" stroke="#fff" stroke-width="3.5"/><path d="M24 25c0-4 8-4 8 0 0 3-4 3-4 6" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="28" cy="34" r="1.8" fill="#fff"/>'),
-  y: ci('#7b4fd1', '<path d="M14 17h22M14 28h28M14 39h18" stroke="#fff" stroke-width="4" stroke-linecap="round"/>'),
-  k: ci('#ef5b45', '<rect x="10" y="22" width="20" height="12" rx="6" stroke="#fff" stroke-width="3.5" fill="none"/><rect x="26" y="22" width="20" height="12" rx="6" stroke="#fff" stroke-width="3.5" fill="none"/>'),
-  star: '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" fill="#ffc93c"/><path d="M50 18l9 20 22 2-17 15 5 22-19-11-19 11 5-22-17-15 22-2z" fill="#fff"/></svg>',
-  eye: '<svg width="64" height="40" viewBox="0 0 64 40" aria-hidden="true"><path d="M6 14c14 16 38 16 52 0" stroke="currentColor" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M14 24l-5 7M32 29v8M50 24l5 7" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>'
+  h: ci(AMB, '<path d="M15 34v-5a13 13 0 0 1 26 0v5"/><rect x="13" y="31" width="7" height="11" rx="3" fill="#fff"/><rect x="36" y="31" width="7" height="11" rx="3" fill="#fff"/>'),
+  r: ci(AMB, '<path d="M11 24h5l7-6v20l-7-6h-5z" fill="#fff"/><path d="M45 28a8 8 0 1 1-2.6-5.9"/><path d="M43.5 17v5.5H38"/>'),
+  a: ci(BLU, BOOK + '<path d="M23 11.5a8 8 0 0 1 10 0" stroke="#FFD27A"/>'),
+  l: ci(BLU, BOOK),
+  p: ci(BLU, BOOK + '<path d="M19 47h18" stroke="#FFD27A"/>'),
+  f: ci(TEA, '<path d="M15 19h26"/><path d="M15 28h26" stroke-dasharray="7 6" opacity=".8"/><path d="M15 37h26" stroke-dasharray="1 7" opacity=".7"/>'),
+  c: ci(TEA, '<path d="M33 20h9M33 34h9"/><path d="M14 20h12M14 34h12" stroke-dasharray="1 6"/>'),
+  m: ci(TEA, SHUT),
+  t: ci(TEA, '<circle cx="20.5" cy="22" r="5"/><circle cx="36" cy="22" r="5"/><path d="M11 41c1-6 5-9 9.5-9s8.5 3 9.5 9M26.5 41c1-6 5-9 9.5-9s8.5 3 9.5 9"/>'),
+  o: ci(VIO, '<rect x="12" y="15" width="13" height="10" rx="3.5" fill="#fff"/><rect x="31" y="15" width="13" height="10" rx="3.5" fill="#fff"/><rect x="31" y="31" width="13" height="10" rx="3.5" fill="#fff"/><rect x="12" y="31" width="13" height="10" rx="3.5" stroke-dasharray="2 4"/>'),
+  q: ci(VIO, '<rect x="10" y="17" width="36" height="22" rx="6"/><path d="M24.5 25a3.5 3.5 0 1 1 5 3.2c-1 .5-1.5 1.2-1.5 2.3"/><circle cx="28" cy="34.3" r=".6" fill="#fff"/>'),
+  y: ci(VIO, '<path d="M13 18h22M13 28h22M13 38h22"/><circle cx="42" cy="18" r="1.6" fill="#fff"/><circle cx="42" cy="28" r="1.6" fill="#fff"/><circle cx="42" cy="38" r="1.6" fill="#fff"/>'),
+  k: ci(COR, '<rect x="9" y="22" width="21" height="12" rx="6"/><rect x="26" y="22" width="21" height="12" rx="6"/>'),
+  star: svg('0 0 120 120', '<g fill="#F2B544"><rect x="22" y="22" width="76" height="76" rx="14"/><rect x="22" y="22" width="76" height="76" rx="14" transform="rotate(45 60 60)"/></g><circle cx="60" cy="60" r="34" fill="#FFF7E3"/><circle cx="60" cy="60" r="34" fill="none" stroke="#D9982E" stroke-width="2.5"/><path d="M60 38l6.6 13.6 15 2-11 10.4 2.8 14.8L60 71.6 46.6 78.8l2.8-14.8-11-10.4 15-2z" fill="#E9A23B"/>'),
+  eye: svg('0 0 64 40', '<path d="M8 13c13 15 35 15 48 0" stroke="currentColor" stroke-width="4.5" fill="none" stroke-linecap="round"/><path d="M15 22l-5 7M32 27v8M49 22l5 7" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>', ' width="64" height="40"'),
+  close: svg('0 0 24 24', '<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>', ' width="22" height="22"'),
+  starS: svg('0 0 24 24', '<path d="M12 2.8l2.8 5.8 6.3.8-4.6 4.4 1.2 6.3L12 17l-5.7 3.1 1.2-6.3L2.9 9.4l6.3-.8z" fill="currentColor"/>', ' class="sti"'),
+  up: svg('0 0 24 24', '<path d="M6 15l6-6 6 6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>', ' width="20" height="20"'),
+  dn: svg('0 0 24 24', '<path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>', ' width="20" height="20"'),
+  trash: svg('0 0 24 24', '<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>', ' width="20" height="20"'),
+  plus: svg('0 0 24 24', '<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>', ' width="20" height="20"'),
+  logo: svg('0 0 48 48', '<rect width="48" height="48" rx="14" fill="#fff" fill-opacity=".16"/><path d="M24 17c-3.5-2.6-8-3.4-13-2.6v18c5-.8 9.5 0 13 2.6 3.5-2.6 8-3.4 13-2.6v-18c-5-.8-9.5 0-13 2.6z" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/><path d="M24 17v18" stroke="#fff" stroke-width="2.4"/><path d="M24 6.5l1.9 3.9 4.3.6-3.1 3 .7 4.2-3.8-2-3.8 2 .7-4.2-3.1-3 4.3-.6z" fill="#F7C35F"/>', ' class="logo"'),
+  share: svg('0 0 24 24', '<path d="M12 3v12M8 7l4-4 4 4M6 11v8h12v-8" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>', ' width="18" height="18" style="vertical-align:-3px"')
 };
 export const SURAH_ORDER = Array.from({ length: 114 }, (_, i) => i + 1);
 
@@ -171,8 +182,8 @@ export const isStandalone = () => matchMedia('(display-mode: standalone)').match
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 export function installCard() {
   if (isStandalone()) return '';
-  if (deferred) return `<div class="card install"><b>ثبّت معين الحفظ على جهازك</b><p class="note" style="margin:4px 0 10px">ليفتح كتطبيق من الشاشة الرئيسية بضغطة واحدة.</p><button class="go blue" id="installB" style="margin:0">ثبّت التطبيق</button></div>`;
-  if (isIOS()) return `<div class="card install"><b>ثبّت معين الحفظ على جهازك</b><p class="note" style="margin:4px 0 0">في Safari اضغط زر المشاركة <span aria-hidden="true">⬆︎</span> في أسفل الشاشة، ثم «إضافة إلى الشاشة الرئيسية».</p></div>`;
+  if (deferred) return `<div class="card install"><div class="install-t"><img src="icons/icon-192.png" alt="" width="44" height="44"><div><b>ثبّت معين الحفظ على جهازك</b><p class="note">ليفتح كتطبيق من الشاشة الرئيسية بضغطة واحدة.</p></div></div><button class="go blue" id="installB">ثبّت التطبيق</button></div>`;
+  if (isIOS()) return `<div class="card install"><div class="install-t"><img src="icons/icon-192.png" alt="" width="44" height="44"><div><b>ثبّت معين الحفظ على جهازك</b><p class="note">في Safari اضغط زر المشاركة ${IC.share} في أسفل الشاشة، ثم «إضافة إلى الشاشة الرئيسية».</p></div></div></div>`;
   return '';
 }
 document.addEventListener('click', async e => {
