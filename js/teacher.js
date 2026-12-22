@@ -1,4 +1,4 @@
-import { $, esc, AR, today, addDays, ago, mins, uid, loadQuran, Q, sname, wordsOf, KIND, SCOPE, NEEDN, DEF_FL, S, METHODS, REVIEW_SRC, RECITERS, stepsToDoc, stepsFromDoc, plan, unitTitle, IC, installCard, SURAH_ORDER, times, wardKey, stepsPlain, estSec, aboutMin } from './core.js';
+import { $, esc, AR, today, addDays, ago, mins, uid, loadQuran, Q, sname, wordsOf, KIND, SCOPE, NEEDN, DEF_FL, S, METHODS, REVIEW_SRC, RECITERS, stepsToDoc, stepsFromDoc, plan, unitTitle, IC, installCard, SURAH_ORDER, times, wardKey, stepsPlain, estSec, aboutMin, dsOf, dsKey, dsFromKey, DS_OPTS, dsText, stopLabel } from './core.js';
 import * as D from './data.js';
 
 const app = $('#app');
@@ -82,6 +82,7 @@ function vHome() {
   ${sec('att', 'يحتاجون متابعة', '')}
   ${sec('notyet', 'لم يحفظوا اليوم بعد', '')}
   ${sec('today', 'حفظوا اليوم', '')}</div>` : `<div class="card onboard"><h3>ابدأ في ثلاث خطوات</h3><ol class="howto"><li><b>أضف طالبًا</b><span>اكتب اسمه واختر مستواه في القراءة، فنقترح لك طريقة الحفظ المناسبة.</span></li><li><b>أرسل له رابطه بالواتساب</b><span>لكل طالب رابط خاص بلا حساب ولا كلمة مرور.</span></li><li><b>تابعه من هنا</b><span>ترى من حفظ اليوم، ومن أتمّ ورده وينتظر أن يسمّع لك، ومن غاب.</span></li></ol><button class="go" id="new2">${IC.plus}أضف أول طالب</button></div>`}
+  ${halaqaStopsCard()}
   ${installCard()}
   <details class="card guide"><summary>دليل: أنواع الخطوات والمراجعة</summary><div class="kinds">${Object.entries(KIND).map(([k, K]) => `<div>${IC[k]}<div><b>${K.t}</b><span class="note">${K.d}</span></div></div>`).join('')}</div>
   <p class="note" style="margin-top:14px">«السبق» هو الورد الجديد، و«السبقي» ما حُفظ في الأيام الأخيرة ويُراجع كل يوم، و«المنزل» المحفوظ القديم يُراجع بالتناوب. المصدر: ${REVIEW_SRC.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(t)}</a>`).join('')}</p></details>`;
@@ -109,12 +110,71 @@ function errAyatHTML(st) {
     return `<div class="erra"><div class="kv"><span>سورة ${esc(sname(su))}، الآية ${AR(a)}</span><b>${AR(n)} خطأ</b></div><p class="qline">${marked}</p></div>`;
   }).join('') + (Object.keys(EW).length ? '<p class="note">المظلّل: الكلمات التي حدّدها الطالب موضعًا لخطئه.</p>' : '');
 }
+/* ---------- how sessions end: from the daily log the student's page keeps ---------- */
+// A day counts when a daily session was started (dz). Complete = reached the finish line (ln); otherwise left, with where (lu).
+function doseDays(st, n = 14) {
+  const t = today(), out = [];
+  for (let i = 0; i < n; i++) { const d = addDays(t, -i), L = st?.log?.[d]; if (L?.dz) out.push({ d, ln: !!L.ln, lt: !!L.lt && !L.ln, lu: L.lu, sec: L.sec || 0, rs: L.rs || 0, today: i === 0 }); }
+  return out;
+}
+function sessionStats(s, st) {
+  // today still open unless finished; a hard-day short session counts neither as complete nor as left
+  const D0 = doseDays(st), closed = D0.filter(x => !x.lt && (x.ln || !x.today));
+  const done = closed.filter(x => x.ln).length, left = closed.filter(x => !x.ln);
+  const stops = {}; for (const x of left) { const k = x.lu ? stopLabel({ k: x.lu.k, sc: x.lu.sc }) : 'لم يُعرف'; stops[k] = (stops[k] || 0) + 1; }
+  const avg = D0.length ? Math.round(D0.reduce((a, x) => a + x.sec, 0) / D0.length / 60) : 0;
+  const rzA = Object.entries(st?.rzA || {}).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const light7 = D0.filter(x => x.lt && x.d >= addDays(today(), -6)).length;
+  return { days: D0, closed: closed.length, done, left, stops: Object.entries(stops).sort((a, b) => b[1] - a[1]), avg, rzA, light7 };
+}
+function sessionAdvice(s, st, S0) {
+  const ds = dsOf(s), dmin = ds.m === 't' ? ds.n : 0, top = S0.stops[0], rz = S0.rzA[0];
+  const lastLeft = S0.left[0]?.lu;
+  if (S0.left.length >= 2 && top && top[1] >= 2) return { t: `يتوقف غالبًا عند: ${top[0]}. جرّب مقدار جلسة أصغر، أو اسمع منه هذا الموضع في الحلقة.`,
+    st: `يا ${s.n}، لاحظت أن ${top[0].replace('ربط: ', 'ربط ')} أتعبك، وهذا موضع صعب على الجميع. سأسمعه منك في الحلقة ونثبّته معًا بإذن الله.`,
+    pa: `السلام عليكم، ${s.n} مجتهد، ويحتاج مساعدة في ${top[0]}${lastLeft?.a ? ` (سورة ${st.ward ? sname(st.ward.s) : ''})` : ''}. لو سمعتموه منه مرة قبل النوم فهذا يعينه كثيرًا. جزاكم الله خيرًا.` };
+  if (rz && rz[1] >= 4) { const [su, a] = rz[0].split(':').map(Number); return { t: `يرجع عدّه إلى الصفر كثيرًا في سورة ${sname(su)}، الآية ${AR(a)} (${AR(rz[1])} مرات). جرّب أن يسمعها من القارئ قبل أن يبدأ بها، أو سمّعه إياها في الحلقة.`,
+    st: `يا ${s.n}، الآية ${a} من سورة ${sname(su)} تحتاج صبرًا، وكل محاولة لك فيها أجر. جرّب أن تسمعها من القارئ قبل أن تبدأ.`,
+    pa: `السلام عليكم، ${s.n} يحاول كثيرًا في الآية ${a} من سورة ${sname(su)}. لو كنتم مستمعين له فيها فهذا يعينه كثيرًا.` }; }
+  if (S0.light7 > 2) return { t: `اختار «يومي صعب» ${AR(S0.light7)} مرات هذا الأسبوع. قد يكون عنده ما يشغله، فاسأله بلطف.`, st: `يا ${s.n}، جزاك الله خيرًا على أنك لم تترك حفظك في الأيام الصعبة. هل هناك ما يشغلك؟`, pa: `السلام عليكم، ${s.n} حافظ على حفظه هذا الأسبوع رغم أيام صعبة. هل هناك ما يمكن أن نساعده فيه؟` };
+  if (dmin && S0.avg > dmin * 1.5) return { t: `جلسته أطول بكثير من المقدار الذي حدّدته (${AR(S0.avg)} دقيقة مقابل ${AR(dmin)}). فكّر في تصغير مقدار جلسته.`, st: `أحسنت على اجتهادك يا ${s.n}. خففت لك جلسة اليوم لتنتهي في وقت أقصر.`, pa: '' };
+  if (S0.closed >= 5 && S0.done / S0.closed < .5) return { t: 'يبدأ جلسته ولا يكملها في أكثر الأيام. اسأله بلطف قبل أي تعديل.', st: `يا ${s.n}، هل الجلسة طويلة عليك؟ أخبرني لنضبطها لك.`, pa: `السلام عليكم، ${s.n} يبدأ جلسته ولا يكملها أحيانًا. هل هناك وقت أنسب له في البيت؟` };
+  return null;
+}
+function sessionsCard(s, st) {
+  const S0 = sessionStats(s, st);
+  if (!S0.days.length) return `<div class="card"><h3>جلساته اليومية</h3><p class="note">لم يبدأ جلسة يومية بعد. مقدار جلسته: ${esc(dsText(dsOf(s)))}.</p></div>`;
+  const adv = sessionAdvice(s, st, S0);
+  const bar = S0.days.slice().reverse().map(x => `<i class="${x.ln ? 'ok' : x.lt ? 'lt' : x.today ? 'open' : 'no'}" title="${x.d}: ${x.ln ? 'بلغ خط النهاية' : x.lt ? 'جلسة قصيرة (يوم صعب)' : x.today ? 'جارية' : 'توقف قبل النهاية'}"></i>`).join('');
+  return `<div class="card"><h3>جلساته اليومية</h3>
+  <div class="kv"><span>بلغ خط النهاية</span><b>${S0.closed ? `${AR(S0.done)} من ${AR(S0.closed)} ${S0.closed === 1 ? 'يوم' : 'أيام'}` : 'لا أيام مكتملة بعد'}</b></div><div class="dbar" aria-hidden="true">${bar}</div>
+  ${S0.light7 ? `<div class="kv"><span>جلسات «يومي صعب» هذا الأسبوع</span><b>${AR(S0.light7)}</b></div>` : ''}
+  <div class="kv"><span>متوسط جلسته</span><b>${S0.avg ? AR(S0.avg) + ' دقيقة' : 'أقل من دقيقة'}${dsOf(s).m === 't' ? ` (المقدار ${AR(dsOf(s).n)})` : ''}</b></div>
+  ${S0.stops.length ? `<p class="note" style="margin:10px 0 4px">أين توقف حين لم يكمل:</p>${S0.stops.slice(0, 3).map(([k, n]) => `<div class="kv"><span>${esc(k)}</span><b>${AR(n)} ${n === 1 ? 'مرة' : 'مرات'}</b></div>`).join('')}` : ''}
+  ${S0.rzA.length ? `<p class="note" style="margin:10px 0 4px">رجوع العدّ إلى الصفر:</p>${S0.rzA.map(([k, n]) => { const [su, a] = k.split(':').map(Number); return `<div class="kv"><span>${esc(sname(su))}، الآية ${AR(a)}</span><b>${AR(n)}</b></div>`; }).join('')}` : ''}
+  ${adv ? `<div class="advice"><p><b>اقتراح:</b> ${esc(adv.t)}</p><div class="row">${adv.st ? `<a class="btn-soft" href="${wa(adv.st)}" target="_blank" rel="noopener">${IC.wa}رسالة له</a>` : ''}${adv.pa ? `<a class="btn-soft" href="${wa(adv.pa)}" target="_blank" rel="noopener">${IC.wa}رسالة لوليّ أمره</a>` : ''}</div><p class="note">راجع الرسالة وعدّلها قبل الإرسال.</p></div>` : ''}</div>`;
+}
+function halaqaStopsCard() {
+  let done = 0, closed = 0; const stops = {}, longS = [];
+  for (const s of list) {
+    const S0 = sessionStats(s, states[s.id]); const wk = S0.days.filter(x => x.d >= addDays(today(), -6) && (x.ln || !x.today));
+    closed += wk.length; done += wk.filter(x => x.ln).length;
+    for (const x of wk) if (!x.ln) { const k = x.lu ? stopLabel({ k: x.lu.k, sc: x.lu.sc }) : 'لم يُعرف'; stops[k] = (stops[k] || 0) + 1; }
+    const ds = dsOf(s); if (ds.m === 't' && S0.days.length >= 2 && S0.avg > ds.n * 1.5) longS.push(s.n);
+  }
+  if (!closed) return '';
+  const top = Object.entries(stops).sort((a, b) => b[1] - a[1]).slice(0, 4), mx = Math.max(1, ...top.map(x => x[1]));
+  return `<div class="card stopsc"><h3>أين يتوقف طلابك (آخر ٧ أيام)</h3>
+  <div class="kv"><span>جلسات بلغت خط النهاية</span><b>${AR(Math.round(100 * done / closed))}٪ (${AR(done)} من ${AR(closed)})</b></div>
+  ${top.length ? `<p class="note" style="margin:10px 0 6px">أكثر الخطوات التي تُترك الجلسة عندها:</p>${top.map(([k, n]) => `<div class="hbar"><span>${esc(k)}</span><i style="width:${Math.round(100 * n / mx)}%"></i><b>${AR(n)}</b></div>`).join('')}` : ''}
+  ${longS.length ? `<p class="note" style="margin-top:10px">جلساتهم أطول بكثير من المقدار المحدد: ${longS.map(esc).join('، ')}.</p>` : ''}</div>`;
+}
 async function vStudent() {
   const s = list.find(x => x.id === sel); if (!s) { view = 'home'; return vHome(); }
   const st = states[s.id] || {}, t = today(), steps = stepsFromDoc(s.s);
   let days = ''; const mx = Math.max(60, ...Array.from({ length: 14 }, (_, i) => st.log?.[addDays(t, i - 13)]?.sec || 0));
   for (let i = 0; i < 14; i++) { const d = addDays(t, i - 13), sec = st.log?.[d]?.sec || 0; days += `<div class="${sec ? '' : 'z'}" title="${d}: ${mins(sec)}"><i style="height:${Math.max(2, 100 * sec / mx)}%"></i>${AR(+d.slice(8))}</div>`; }
-  const sesHTML = ui.ses === undefined ? '<p class="note">جارٍ تحميل الجلسات…</p>' : ui.ses.length ? `<div class="scroll"><table class="rtable"><thead><tr><th>التاريخ</th><th>المدة</th><th>الورد</th><th>خطوات</th><th>تكرار</th><th>أخطاء</th><th>مراجعة</th></tr></thead><tbody>${ui.ses.map(x => `<tr><td class="lead">${new Date(x.start).toLocaleString('ar', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</td><td data-l="المدة">${mins(x.sec || 0)}</td><td data-l="الورد">${x.ward ? esc(sname(x.ward.s)) + ' ' + AR(x.ward.f) + '–' + AR(x.ward.t) : '—'}${x.fin ? ' (أتمّه)' : ''}</td><td data-l="خطوات">${AR(x.steps || 0)}</td><td data-l="تكرار">${AR(x.reps || 0)}</td><td data-l="أخطاء">${AR(x.errs || 0)}</td><td data-l="مراجعة">${(x.rev || []).map(r => (r.ok ? 'أتقن ' : 'تعثّر ') + esc(sname(r.s)) + ' ' + AR(r.f) + '–' + AR(r.t)).join('، ') || '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note">لا جلسات بعد.</p>';
+  const sesHTML = ui.ses === undefined ? '<p class="note">جارٍ تحميل الجلسات…</p>' : ui.ses.length ? `<div class="scroll"><table class="rtable"><thead><tr><th>التاريخ</th><th>المدة</th><th>الورد</th><th>خطوات</th><th>تكرار</th><th>أخطاء</th><th>مراجعة</th><th>كيف انتهت</th></tr></thead><tbody>${ui.ses.map(x => `<tr><td class="lead">${new Date(x.start).toLocaleString('ar', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</td><td data-l="المدة">${mins(x.sec || 0)}</td><td data-l="الورد">${x.ward ? esc(sname(x.ward.s)) + ' ' + AR(x.ward.f) + '–' + AR(x.ward.t) : '—'}${x.fin ? ' (أتمّه)' : ''}</td><td data-l="خطوات">${AR(x.steps || 0)}</td><td data-l="تكرار">${AR(x.reps || 0)}</td><td data-l="أخطاء">${AR(x.errs || 0)}</td><td data-l="مراجعة">${(x.rev || []).map(r => (r.ok ? 'أتقن ' : 'تعثّر ') + esc(sname(r.s)) + ' ' + AR(r.f) + '–' + AR(r.t)).join('، ') || '—'}</td><td data-l="كيف انتهت">${x.kind === 'mini' ? 'جلسة قصيرة (يوم صعب)' : x.end === 'line' ? 'بلغ خط النهاية' : x.lastU ? 'توقف عند ' + esc(stopLabel(x.lastU)) : '—'}${x.rescue?.stop ? '، أنهاها بعد محاولات' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note">لا جلسات بعد.</p>';
   const url = studentUrl(s.id), canShare = !!navigator.share;
   return header() + `
   <div class="top"><span class="av lg">${esc([...s.n][0] || '')}</span><h2 class="ttl">${esc(s.n)}</h2>${statusBadge(s, st)}<button class="x" id="back" aria-label="رجوع">${IC.close}</button></div>
@@ -130,6 +190,7 @@ async function vStudent() {
   </div>
   <div class="figs"><div class="f3"><b>${mins(st.log?.[t]?.sec || 0)}</b><span>اليوم</span></div><div class="f1"><b>${AR(wardPct(st))}٪</b><span>من الورد الحالي</span></div><div class="f2"><b>${AR((st.done || []).length)}</b><span>وردًا أتمّها</span></div><div class="f4"><b>${AR(st.errs || 0)}</b><span>خطأ منذ البداية</span></div><div class="f5"><b>${AR(st.stars || 0)}</b><span>نجمة</span></div></div>
   <div class="dgrid">
+  ${sessionsCard(s, st)}
   <div class="card"><h3>أكثر الآيات تعثّرًا</h3>${errAyatHTML(st)}</div>
   <div class="card"><h3>دقائق الحفظ في آخر ١٤ يومًا</h3><div class="days">${days}</div><p class="note">الطريقة: ${esc(METHODS[s.p]?.t || 'خاصة')}، القارئ: ${esc((RECITERS[s.rec] || RECITERS.husary_m).t)}</p></div>
   <div class="card wide2"><h3>المحفوظ والمراجعة</h3>${(st.done || []).length ? `<div class="scroll"><table class="rtable"><thead><tr><th>الورد</th><th>أتمّه في</th><th>آخر مراجعة</th><th>التسميع للمعلم</th></tr></thead><tbody>${st.done.slice().reverse().map(d => `<tr><td class="lead">${wardTxt(d)}</td><td data-l="أتمّه في">${d.at}</td><td data-l="آخر مراجعة">${d.last}</td><td data-l="التسميع للمعلم">${isApproved(s, d) ? `<span class="okt">${IC.check}اعتمدته</span>` : `<button class="mini ok" data-apk="${wardKey(d)}">اعتمد</button>`}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note">لم يتمّ وردًا بعد.</p>'}</div>
@@ -185,6 +246,14 @@ function vEdit() {
   <div class="card"><h3><span class="sn">٤</span>خيارات المعلم</h3>
    <label class="cb big"><input type="checkbox" id="t-lf"${s.lf ? ' checked' : ''}><span><b>يسمع كل آية من القارئ قبل أن يبدأ بها</b><span class="note">لمن يقرأ بضعف، حتى لا يحفظ الآية بقراءة خاطئة. هذا خيار منك وليس جزءًا من الطريقة.</span></span></label>
    <label class="cb big"><input type="checkbox" id="t-ga"${s.ga ? ' checked' : ''}><span><b>لا ينتقل إلى ورد جديد حتى أعتمد تسميعه</b><span class="note">بعد أن يتمّ ورده يراجعه حتى يسمّعه لك في الحلقة وتعتمده من صفحتك.</span></span></label>
+   <h3 class="subh">جلسة الطالب اليومية</h3>
+   <label for="t-ds">مقدار جلسة اليوم</label><select id="t-ds">${DS_OPTS.map(([k, t]) => `<option value="${k}"${k === dsKey(dsOf(s)) ? ' selected' : ''}>${t}</option>`).join('')}</select>
+   <p class="note">يُقسَّم الورد على أيام: كل يوم جلسة قصيرة لها خط نهاية واضح، تنتهي دائمًا عند تمام آية. ويستطيع الطالب أن يكمل بعدها إن أراد. والجلسة التي لم يكملها تبقى هي جلسة الغد، ولا تُضاف فوقها.</p>
+   <label class="cb big"><input type="checkbox" id="t-rz"${s.rz !== 0 ? ' checked' : ''}><span><b>سلّم الإنقاذ عند تكرار الخطأ</b><span class="note">إذا رجع العدّ إلى الصفر مرتين في الموضع نفسه، يُعرض عليه أن يسمعها من القارئ، أو يتدرّب بأول كلمة (لا تُحسب)، أو يستريح دقيقتين. شرط الإتقان لا يتغيّر.</span></span></label>
+   <label class="cb big"><input type="checkbox" id="t-hc"${s.hc ? ' checked' : ''}><span><b>يضغط «سمعتها» بعد كل مرة استماع</b><span class="note">يناسب الصغار، حتى لا تدور التلاوة وحدها وهو غائب.</span></span></label>
+   <details class="ped"><summary>خيارات تمسّ طريقة الحفظ (قرارك أنت)</summary>
+   <label class="cb big"><input type="checkbox" id="t-hz"${s.hz ? ' checked' : ''}><span><b>الخطأ يُرجع العدّ إلى نصفه بدل الصفر</b><span class="note">يخفّف شرط «متتالية بلا خطأ». غير مفعّل افتراضيًا، لأنه يغيّر طريقتك.</span></span></label>
+   <label class="cb big"><input type="checkbox" id="t-lk"${s.lk ? ' checked' : ''}><span><b>يبدأ جلسة الغد بالربط</b><span class="note">خطوات الربط من أول الورد تُنقل إلى أول جلسة اليوم التالي بدل آخر جلسة اليوم، فيسمّع ما حفظه أمس وهو نشيط. لا تُحذف أي خطوة.</span></span></label></details>
    <label for="t-rec">القارئ</label><select id="t-rec">${Object.entries(RECITERS).map(([k, r]) => `<option value="${k}"${k === (s.rec || 'husary_m') ? ' selected' : ''}>${r.t}</option>`).join('')}</select>
    <p class="note">المصحف المعلّم أبطأ ويناسب الصغار والتلقين.</p></div>
   <details class="card adv" id="adv"${ui.adv ? ' open' : ''}><summary>تخصيص متقدم: الخطوات والمراجعة</summary>
@@ -230,9 +299,9 @@ function watchAll() {
 async function openStudent(id, extra) { sel = id; view = 'student'; ui = { ...(extra || {}), force: 1 }; await draw(); scrollTo(0, 0); ui.ses = await D.listSessions(id).catch(() => []); if (view === 'student' && sel === id) redrawKeep(); }
 
 /* ---------- editor helpers ---------- */
-function readTop() { const s = ui.ed; if (!s || !$('#t-n')) return; s.n = $('#t-n').value.trim(); s.rec = $('#t-rec').value; s.lf = $('#t-lf').checked ? 1 : 0; s.ga = $('#t-ga').checked ? 1 : 0; s.rv = { sq: Math.max(1, +$('#t-sq').value || 7), mz: Math.max(0, +$('#t-mz').value || 0) }; }
+function readTop() { const s = ui.ed; if (!s || !$('#t-n')) return; s.n = $('#t-n').value.trim(); s.rec = $('#t-rec').value; s.lf = $('#t-lf').checked ? 1 : 0; s.ga = $('#t-ga').checked ? 1 : 0; s.ds = dsFromKey($('#t-ds').value); s.rz = $('#t-rz').checked ? 1 : 0; s.hc = $('#t-hc').checked ? 1 : 0; s.hz = $('#t-hz').checked ? 1 : 0; s.lk = $('#t-lk').checked ? 1 : 0; s.rv = { sq: Math.max(1, +$('#t-sq').value || 7), mz: Math.max(0, +$('#t-mz').value || 0) }; }
 function markCustom() { const s = ui.ed, M = METHODS[s.p]; if (M && JSON.stringify(M.s) !== JSON.stringify(s.s)) s.p = 'x'; }
-function newEd() { const M = METHODS.m6446; return { isNew: 1, id: uid(), n: '', p: 'm6446', s: M.s.map(x => [...x]), rv: { sq: 7, mz: 1 }, rec: 'husary_m', lv: '', lf: 0, ga: 0 }; }
+function newEd() { const M = METHODS.m6446; return { isNew: 1, id: uid(), n: '', p: 'm6446', s: M.s.map(x => [...x]), rv: { sq: 7, mz: 1 }, rec: 'husary_m', lv: '', lf: 0, ga: 0, ds: { m: 't', n: 15 }, rz: 1, hc: 0, hz: 0, lk: 0 }; }
 function readWard(pre) { const s = +$(`#${pre}-s`).value, f = +$(`#${pre}-f`).value, t = +$(`#${pre}-t`).value, n = Q[s - 1].v.length; return f >= 1 && t >= f && t <= n ? { s, f, t } : (($(`#${pre}-err`) || {}).textContent = `اختر آيات بين ١ و${AR(n)}، و«إلى» لا تقل عن «من».`, null); }
 
 document.addEventListener('click', async e => {
@@ -302,7 +371,7 @@ document.addEventListener('submit', async e => {
   if (!s.n) { $('#t-err').textContent = 'اكتب اسم الطالب.'; return $('#t-n').focus(); }
   const changed = s.isNew || s.orig !== JSON.stringify(s.s);
   const { isNew, orig, id, ...rest } = s;
-  const doc = { ...rest, teacher: me.uid, n: s.n, p: s.p, s: stepsToDoc(s.s), rv: s.rv, rec: s.rec || 'husary_m', lv: s.lv || '', lf: s.lf ? 1 : 0, ga: s.ga ? 1 : 0, created: s.created || Date.now(), sv: changed ? Date.now() : (s.sv ?? s.updated ?? Date.now()) };
+  const doc = { ...rest, teacher: me.uid, n: s.n, p: s.p, s: stepsToDoc(s.s), rv: s.rv, rec: s.rec || 'husary_m', lv: s.lv || '', lf: s.lf ? 1 : 0, ga: s.ga ? 1 : 0, ds: dsOf(s), rz: s.rz === 0 ? 0 : 1, hc: s.hc ? 1 : 0, hz: s.hz ? 1 : 0, lk: s.lk ? 1 : 0, created: s.created || Date.now(), sv: changed ? Date.now() : (s.sv ?? s.updated ?? Date.now()) };
   try { await D.saveStudent(s.id, JSON.parse(JSON.stringify(doc))); } catch (err) { return $('#t-err').textContent = 'تعذّر الحفظ: ' + (err.code || err.message); }
   openStudent(s.id, isNew ? { justCreated: 1 } : null);
 });

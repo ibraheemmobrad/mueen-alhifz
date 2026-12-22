@@ -442,3 +442,52 @@ details.guide .kinds{margin-top:12px}
 }
 @media(max-width:380px){.path div:nth-child(4n+2){transform:translateX(-36px)}.path div:nth-child(4n){transform:translateX(36px)}:root{--qs:28px}.hero h1{font-size:30px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* ---------- today's session (dose), pause, rescue, breaks, closing ---------- */
+.ward.today h2{font-size:26px}
+.ward.today h2 .sname{display:block;font-size:16px;font-weight:500;color:var(--mut);margin-top:2px}
+.ward.today.done h2{display:flex;align-items:center;gap:8px;color:var(--ok-t)}
+.ward .lead-s{font-size:17px;margin:6px 0 4px}
+.ward .wline{margin:12px 0 0;text-align:center;font-size:14px}
+.btn-soft.wide{width:100%;margin-top:12px}
+.dchips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:14px 0 4px}
+.dchips span{display:inline-flex;align-items:center;gap:4px;padding:5px 11px;border-radius:999px;background:var(--bg2);color:var(--mut);font-size:14px;font-weight:600;border:1.5px solid transparent}
+.dchips span.c{background:var(--pri-soft);color:var(--pri-t);border-color:var(--pri)}
+.dchips span.d{background:var(--ok-soft);color:var(--ok-t)}
+.dchips span.d::before{content:"✓";font-size:12px}
+.dchips span.fin{background:var(--gold-soft);color:var(--gold-t)}
+.dchips b{width:10px;height:2px;background:var(--line);border-radius:2px}
+.pausebtn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:6px 12px;border-radius:14px;background:var(--card);color:var(--ink);box-shadow:var(--sh1);font-size:14px;white-space:nowrap}
+.pausebtn svg{color:var(--pri-t)}
+.adots i.fin{background:var(--gold-soft);color:var(--gold-t)}
+.xtra{margin:6px 0 0}
+.best{text-align:center;color:var(--gold-t);font-weight:600;margin:4px 0 0}
+.ladder{margin-top:16px;border:1.5px solid var(--frame);background:var(--gold-soft)}
+.ladder > b{font-size:18px}
+.ladder .hq{font-size:17px;line-height:1.8;font-weight:600;margin:8px 0;color:var(--ink)}
+.lbtns{display:grid;gap:8px;margin-top:8px}
+.lbtns .btn-soft{justify-content:flex-start;text-align:start}
+.gentle{margin-top:14px;padding-top:12px;border-top:1px dashed var(--frame)}
+.gentle p{margin:0 0 6px}
+.offer{margin-top:16px;background:var(--pri-soft);border:0}
+.offer p{margin:0 0 8px}
+.banner-l{background:var(--gold-soft);border:1.5px solid var(--frame);font-size:19px;line-height:1.8;text-align:center}
+.banner-l p{margin:0}
+.hid.small-h{min-height:0;padding:14px;margin-top:10px}
+.hid.small-h p{margin:0;font-size:15px}
+.brk{text-align:center;padding:40px 8px 20px}
+.brk .cd{font-size:44px;font-weight:700;color:var(--pri-t);margin:10px 0 18px;font-variant-numeric:tabular-nums}
+.medal.sm{width:96px;height:96px;margin:0 auto 12px;display:grid;place-items:center}
+.party.close .ayah-c{font-family:"Amiri Quran","Amiri",serif;font-size:26px;color:var(--pri-t);margin:18px 0 6px}
+/* teacher: sessions */
+.subh{margin:20px 0 6px;font-size:17px}
+details.ped{margin-top:10px;padding:10px 12px;border-radius:14px;background:var(--bg2)}
+details.ped summary{cursor:pointer;font-weight:600}
+.dbar{display:flex;gap:4px;margin:6px 0 10px}
+.dbar i{flex:1;height:10px;border-radius:4px;background:var(--line)}
+.dbar i.ok{background:var(--ok)}.dbar i.no{background:var(--bad-line)}.dbar i.lt{background:var(--gold)}.dbar i.open{background:var(--pri-soft)}
+.advice{margin-top:12px;padding:12px;border-radius:14px;background:var(--gold-soft)}
+.advice p{margin:0 0 8px}
+.hbar{display:grid;grid-template-columns:minmax(0,1.4fr) 2fr auto;align-items:center;gap:10px;margin:6px 0;font-size:15px}
+.hbar i{height:10px;border-radius:5px;background:var(--pri);min-width:6px}
+.stopsc{margin-top:16px}
+.medal.sm svg{width:80px;height:80px}

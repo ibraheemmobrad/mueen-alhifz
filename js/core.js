@@ -101,6 +101,7 @@ export const unitTitle = u => (u.sc === 'w' || u.sc === 'b') ? KIND[u.k].t + ': 
 export const unitWhere = u => u.f === u.t ? 'الآية ' + AR(u.a) : `الآيات ${AR(u.f)}–${AR(u.t)}`;
 
 /* ---------- plain-language helpers (used by both pages) ---------- */
+export const stepsN = n => n === 1 ? 'خطوة واحدة' : n === 2 ? 'خطوتان' : AR(n) + (n <= 10 ? ' خطوات' : ' خطوة');
 export const times = n => n === 1 ? 'مرة واحدة' : n === 2 ? 'مرتين' : n <= 10 ? AR(n) + ' مرات' : AR(n) + ' مرة';
 export const wardKey = w => w ? w.s + ':' + w.f + ':' + w.t : '';
 const VERB = { h: 'يستمع إلى القارئ', r: 'يردّد خلف القارئ', a: 'يقرأ مع القارئ', l: 'يقرأ نظرًا', p: 'يقرأ مع الكلمات المضاءة', f: 'يحفظ بالإخفاء التدريجي', c: 'يسمّع بمساعدة أول كلمة', m: 'يسمّع من حفظه', t: 'يسمّع على مستمع', o: 'يرتّب كلمات الآية', q: 'يكمل الكلمة الناقصة', y: 'يرتّب الآيات' };
@@ -202,6 +203,8 @@ export const IC = {
   clock: svg('0 0 24 24', '<circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>', ' width="18" height="18"'),
   chev: svg('0 0 24 24', '<path d="M15 6l-6 6 6 6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>', ' width="20" height="20"'),
   play: svg('0 0 24 24', '<path d="M8 5.5v13l10-6.5z" fill="currentColor"/>', ' width="20" height="20"'),
+  pause: svg('0 0 24 24', '<rect x="7" y="5.5" width="3.6" height="13" rx="1.2" fill="currentColor"/><rect x="13.4" y="5.5" width="3.6" height="13" rx="1.2" fill="currentColor"/>', ' width="20" height="20"'),
+  flag: svg('0 0 24 24', '<path d="M6 21V4M6 4h10l-2 4 2 4H6" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/>', ' width="18" height="18"'),
   copy: svg('0 0 24 24', '<rect x="8" y="8" width="11" height="12" rx="2.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M5 15V6a2 2 0 0 1 2-2h8" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>', ' width="18" height="18"'),
   share: svg('0 0 24 24', '<path d="M12 3v12M8 7l4-4 4 4M6 11v8h12v-8" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>', ' width="18" height="18" style="vertical-align:-3px"')
 };
@@ -224,3 +227,26 @@ document.addEventListener('click', async e => {
   document.querySelectorAll('.install').forEach(x => x.remove());
 });
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => { }));
+
+/* ---------- daily session size (set by the teacher per student) ---------- */
+// ds: {m:'t', n:minutes} or {m:'a', n:ayat} or {m:'x'} for no limit. Missing = 15 minutes.
+export const DS_DEFAULT = { m: 't', n: 15 };
+export const dsOf = c => c?.ds || DS_DEFAULT;
+export const dsKey = d => d.m === 'x' ? 'x' : d.m + d.n;
+export const DS_OPTS = [['t10', 'نحو ١٠ دقائق'], ['t15', 'نحو ١٥ دقيقة'], ['t20', 'نحو ٢٠ دقيقة'], ['a1', 'آية واحدة جديدة'], ['a2', 'آيتان جديدتان'], ['a3', '٣ آيات جديدة'], ['x', 'بلا حد: الورد كله في جلسة']];
+export const dsFromKey = k => k === 'x' ? { m: 'x' } : { m: k[0], n: +k.slice(1) };
+export const dsText = d => (DS_OPTS.find(o => o[0] === dsKey(d)) || [0, d.m === 't' ? `نحو ${AR(d.n)} دقيقة` : `${AR(d.n)} آيات`])[1];
+// Units of one daily session, from index `from`: stop at the end of an ayah once the size is reached (at least one ayah).
+// lk (teacher option): end each day before the linking steps of the last ayah, so the next day starts with them.
+export function doseEnd(L, from, s, d, lk) {
+  if (d.m === 'x') return L.length - 1;
+  const hasA = L.some(u => u.sc === 'a');
+  const edge = i => lk && hasA ? (L[i].sc === 'a' && !(L[i + 1] && L[i + 1].a === L[i].a && L[i + 1].sc === 'a')) : L[i].last;
+  let to = -1, sec = 0, ay = 0;
+  for (let i = from; i < L.length; i++) { sec += estSec([L[i]], s); if (edge(i)) { ay++; to = i; if (d.m === 'a' ? ay >= d.n : sec >= d.n * 60) break; } }
+  if (to < 0) to = L.length - 1;
+  if (L.slice(to + 1).every(u => u.sc === 'w')) to = L.length - 1; // only the whole-ward recitation remains: close the ward today
+  return to;
+}
+// where a student stopped, in words, from {k, sc, a}
+export const stopLabel = lu => lu && KIND[lu.k] ? ((/[pngGw]/.test(lu.sc) ? 'ربط: ' : '') + KIND[lu.k].t + (lu.a ? '، الآية ' + AR(lu.a) : '')) : '';

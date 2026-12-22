@@ -1,4 +1,4 @@
-import { $, esc, AR, today, addDays, shuffle, bare, loadQuran, Q, sname, wordsOf, KIND, METHODS, stepsFromDoc, plan, unitTitle, unitWhere, player, IC, SURAH_ORDER, uid, installCard, times, wardKey, stepsPlain, estSec, aboutMin } from './core.js';
+import { $, esc, AR, today, addDays, shuffle, bare, loadQuran, Q, sname, wordsOf, KIND, METHODS, stepsFromDoc, plan, unitTitle, unitWhere, player, IC, SURAH_ORDER, uid, installCard, times, wardKey, stepsPlain, estSec, aboutMin, dsOf, dsKey, doseEnd, stepsN } from './core.js';
 import * as D from './data.js';
 
 const sid = (() => {
@@ -19,8 +19,16 @@ const nWords = (s, f, t) => { let n = 0; for (let a = f; a <= t; a++) n += words
 /* ---------- saving + activity ---------- */
 function touch() {
   const now = Date.now(), d = today();
-  const dt = lastAct ? Math.min(now - lastAct, 120000) / 1000 : 0; lastAct = now;
-  if (!ses) ses = { id: d + '-' + uid(6), start: now, sec: 0, steps: 0, reps: 0, errs: 0, helps: 0, rev: [], fin: 0, errAyat: {} };
+  const dt = lastAct ? Math.min(now - lastAct, 120000) / 1000 : 0;
+  if (ses && lastAct && now - lastAct > 120000) ses.gaps = (ses.gaps || 0) + 1;
+  lastAct = now;
+  if (!ses) {
+    // one sitting = visits on the same day less than an hour apart; it continues the same session record
+    const c = P.cs;
+    if (c && c.day === d && now - (c.last || 0) < 3600000) { ses = c; ses.rescue = ses.rescue || { hear: 0, cue: 0, brk: 0, stop: 0 }; if (now - (c.last || 0) > 120000) ses.gaps = (ses.gaps || 0) + 1; }
+    else ses = { id: d + '-' + uid(6), day: d, start: now, sec: 0, steps: 0, reps: 0, errs: 0, helps: 0, rev: [], fin: 0, errAyat: {}, end: 'left', resets: {}, rescue: { hear: 0, cue: 0, brk: 0, stop: 0 }, brk: 0, gaps: 0 };
+    P.cs = ses;
+  }
   ses.last = now; ses.sec = Math.round(ses.sec + dt); ses.ward = P.ward || null;
   P.log = P.log || {}; const L = P.log[d] = P.log[d] || { sec: 0, steps: 0, errs: 0, rev: 0 };
   L.sec = Math.round(L.sec + dt);
@@ -30,6 +38,8 @@ function touch() {
 const logDay = () => { P.log = P.log || {}; return P.log[today()] = P.log[today()] || { sec: 0, steps: 0, errs: 0, rev: 0 }; };
 function persist(now) {
   clearTimeout(saveT);
+  // remember exactly where the student is, for resuming and for the teacher's "where do students stop"
+  if (P.ward && !P.fin) { const u = U()[P.u]; if (u) { const lu = { i: P.u, k: u.k, sc: u.sc, a: u.a, c: P.c }; if (ses) ses.lastU = lu; if (P.log?.[today()]) P.log[today()].lu = lu; } }
   const go = () => { D.saveState(sid, P).catch(() => { }); if (ses) D.saveSession(sid, ses.id, ses).catch(() => { }); };
   if (now) go(); else saveT = setTimeout(go, 1200);
 }
@@ -96,6 +106,36 @@ function needGate(L, u) {
   return P.hd !== P.ward.s + ':' + u.a;
 }
 
+/* ---------- today's session (dose) ---------- */
+// The ward is split into daily sessions with a clear finish line. An unfinished session is carried to the next day
+// as it is (never added on top of a new one).
+function ensureDose() {
+  if (!P.ward || P.fin) return null;
+  const L = U(), t = today(), dk = dsKey(dsOf(cfg)) + (cfg.lk ? 'L' : ''), wk = wardKey(P.ward);
+  let d = P.dose;
+  const valid = d && d.wk === wk && d.v === P.cfgv && d.dk === dk && d.to < L.length && d.from <= L.length;
+  if (!valid || (d.done && d.day !== t)) d = { day: t, wk, v: P.cfgv, dk, from: P.u, to: doseEnd(L, P.u, P.ward.s, dsOf(cfg), cfg.lk), done: 0 };
+  else if (d.day !== t) { d.day = t; d.from = P.u; } // yesterday's remainder becomes today's session
+  if (!d.done && d.to < P.u) d.to = doseEnd(L, P.u, P.ward.s, dsOf(cfg), cfg.lk);
+  P.dose = d; if (ses) ses.dose = { from: d.from, to: d.to };
+  return d;
+}
+const inDose = () => P.dose && !P.dose.done && P.u <= P.dose.to;
+function doseAyat(L, d) {
+  const out = [];
+  for (let i = d.from; i <= d.to; i++) { const u = L[i]; if (u.sc === 'w' || u.sc === 'b') continue; const nx = L[i + 1]; if (i === d.to || !nx || nx.a !== u.a || nx.sc === 'w') { if (!out.some(x => x.a === u.a)) out.push({ a: u.a, i }); else out.find(x => x.a === u.a).i = i; } }
+  if (L[d.to]?.sc === 'w') out.push({ w: 1, i: d.to });
+  return out;
+}
+function doseChips(L, d) {
+  return `<div class="dchips" aria-label="محطات جلسة اليوم">${doseAyat(L, d).map((x, j) => `<span class="${x.i < P.u || d.done ? 'd' : (j === 0 || doseAyat(L, d)[j - 1].i < P.u) ? 'c' : ''}">${x.w ? 'الورد كاملًا' : 'الآية ' + AR(x.a)}</span>`).join('<b aria-hidden="true"></b>')}<span class="fin">${IC.flag}النهاية</span></div>`;
+}
+
+// a short honest banner before a long linking step (several ayat, many times)
+function needLinkBanner(L, u) { return KIND[u.k].rec && u.f !== u.t && P.c === 0 && P.lkb !== P.ward.s + ':' + P.u && (u.n >= 10 || estSec([u], P.ward.s) >= 120); }
+// active minutes in this sitting since the last break, for a gentle break offer at checkpoints only
+const activeMin = () => ses ? ((ses.sec || 0) - (ses.brkSec || 0)) / 60 : 0;
+
 /* ---------- screens ---------- */
 function weekStrip() {
   const t = today(), names = ['ح', 'ن', 'ث', 'ر', 'خ', 'ج', 'س'];
@@ -116,13 +156,25 @@ function wardTask(L) {
     ${!ok && lastI >= 0 ? `<button class="go ${tw && !blocked ? 'blue' : ''}" data-rv="${lastI}">راجعه حتى تسمّعه</button>` : ''}
     ${!blocked ? `<div class="center"><button class="${!tw && ok ? 'go green' : 'link'}" id="newWard">اختر وردًا جديدًا</button></div>` : ''}</div>`;
   }
-  const a = u.a, ai = a - w.f + 1, an = w.t - w.f + 1, unitsA = L.filter(x => x.a === a && x.sc !== 'b' && x.sc !== 'w'), k = unitsA.indexOf(u) + 1;
-  const where = u.sc === 'w' ? 'ختام الورد: تسميعه كاملًا' : u.sc === 'b' ? 'بداية الورد' : `الآية ${AR(ai)} من ${AR(an)}`;
-  return `<div class="ward task"><small>وردي الجديد</small><h2>سورة ${esc(sname(w.s))}</h2><div class="range">من الآية ${AR(w.f)} إلى الآية ${AR(w.t)}</div>
-  <div class="prog"><i style="width:${Math.round(100 * P.u / L.length)}%"></i></div>
-  <div class="meta"><span>${P.u ? where : `${AR(an)} آيات، ${AR(L.length)} خطوة`}</span><span>${IC.clock}بقي ${aboutMin(remaining(L))}</span></div>
-  ${P.u || P.c ? `<p class="resume">توقفت عند: ${esc(unitTitle(u))}${k > 0 ? `، الخطوة ${AR(k)} من ${AR(unitsA.length)} لهذه الآية` : ''}${P.c ? ` (${AR(P.c)} من ${AR(u.n)})` : ''}.</p>` : ''}
-  <button class="go" id="start">${P.u || P.c ? 'أكمل من حيث توقفت' : 'ابدأ الحفظ'}</button>
+  const a = u.a, unitsA = L.filter(x => x.a === a && x.sc !== 'b' && x.sc !== 'w'), k = unitsA.indexOf(u) + 1;
+  const d = ensureDose(), leftAll = remaining(L);
+  const mid = P.u > d.from || P.c || (P.u > 0 && !L[P.u - 1].last && L[P.u - 1].a === u.a && u.sc !== 'w');
+  const resume = mid ? `<p class="resume">نكمل من حيث وقفت: ${esc(unitTitle(u))}${u.sc !== 'w' && u.sc !== 'b' ? `، الآية ${AR(a)}` : ''}${k > 0 && unitsA.length > 1 ? `، الخطوة ${AR(k)} من ${AR(unitsA.length)}` : ''}${P.c ? ` (${AR(P.c)} من ${AR(u.n)})` : ''}.</p>` : '';
+  const wardLine = `<p class="note wline">الورد كله: سورة ${esc(sname(w.s))} ${AR(w.f)}–${AR(w.t)}، بقي ${aboutMin(leftAll)}</p>`;
+  if (d.done) {
+    const nx = L[P.u];
+    return `<div class="ward task today done"><small>جلسة اليوم</small><h2>${IC.check}أنهيت جلسة اليوم</h2>
+    <p class="lead-s">بارك الله فيك. ${nx ? `غدًا بإذن الله نبدأ ${nx.sc === 'w' ? 'بتسميع الورد كاملًا' : 'من الآية ' + AR(nx.a)}.` : ''}</p>${wardLine}
+    <button class="btn-soft wide" id="start">أريد أن أكمل الآن (اختياري)</button>
+    <div class="center"><button class="link" id="changeWard">تغيير الورد</button></div></div>`;
+  }
+  const secT = estSec(L.slice(P.u, d.to + 1), w.s), ay = doseAyat(L, d).filter(x => !x.w);
+  return `<div class="ward task today"><small>جلسة اليوم</small><h2>${ay.length ? (ay.length === 1 ? 'الآية ' + AR(ay[0].a) : `الآيات ${AR(ay[0].a)}–${AR(ay[ay.length - 1].a)}`) : 'تسميع الورد كاملًا'} <span class="sname">من سورة ${esc(sname(w.s))}</span></h2>
+  <div class="meta"><span>${IC.clock}${aboutMin(secT)}</span><span>${stepsN(d.to - P.u + 1)}</span></div>
+  ${doseChips(L, d)}
+  ${resume}
+  <button class="go" id="start">${mid ? 'أكمل جلسة اليوم' : 'ابدأ جلسة اليوم'}</button>
+  ${secT > 300 ? `<div class="center"><button class="link" id="lightB">يومي صعب؟ جلسة قصيرة (نحو ٣ دقائق)</button></div>` : ''}${wardLine}
   <div class="center"><button class="link" id="changeWard">تغيير الورد</button></div></div>`;
 }
 function sHome() {
@@ -228,10 +280,15 @@ function quizBody(u) {
       act: `<div class="pool">${y.pool.filter(a => a >= u.f + y.got).map(a => `<button class="wchip vchip${ui.wrong === a ? ' no' : ''}" data-v="${a}">${esc(wordsOf(s, a).slice(0, 4).join(' '))}…</button>`).join('')}</div>` }; }
 }
 function sessionTop(L, u) {
-  const w = P.ward, an = w.t - w.f + 1;
-  let dots = ''; for (let a = w.f; a <= w.t && an <= 15; a++) { const li = L.findIndex(x => x.last && x.a === a); dots += `<i class="${li >= 0 && li < P.u ? 'd' : u.a === a && u.sc !== 'b' && u.sc !== 'w' ? 'c' : ''}">${AR(a)}</i>`; }
-  return `<div class="top"><button class="x" id="home" aria-label="حفظ والرجوع للرئيسية">${IC.close}</button><div class="bar" role="progressbar" aria-valuenow="${Math.round(100 * P.u / L.length)}" aria-valuemin="0" aria-valuemax="100" aria-label="إنجاز الورد"><i style="width:${Math.round(100 * P.u / L.length)}%"></i></div><span class="stepno">${IC.clock}${aboutMin(remaining(L)).replace('نحو ', '')}</span></div>
-  ${dots ? `<div class="adots" aria-hidden="true">${dots}<i class="${P.fin ? 'd' : u.sc === 'w' ? 'c' : ''}">${IC.starS}</i></div>` : ''}`;
+  const w = P.ward, d = P.dose, dz = inDose();
+  // inside today's session the bar and the clock count down to today's finish line; after it (optional extra), to the end of the ward
+  const mini = P.mini && P.mini.day === today() ? P.mini : null;
+  const from = dz ? d.from : 0, to = mini ? mini.to : dz ? d.to : L.length - 1, pct = Math.round(100 * (P.u - from) / Math.max(1, to - from + 1));
+  const left = estSec(L.slice(P.u, to + 1), w.s);
+  let dots = '';
+  if (dz) dots = doseAyat(L, d).map(x => `<i class="${x.i < P.u ? 'd' : (u.a === x.a && !x.w && u.sc !== 'w') || (x.w && u.sc === 'w') ? 'c' : ''}">${x.w ? IC.starS : AR(x.a)}</i>`).join('') + `<i class="fin">${IC.flag}</i>`;
+  return `<div class="top"><button class="pausebtn" id="home" aria-label="توقف مؤقت، ويُحفظ تقدّمك">${IC.pause}<span>توقف مؤقت</span></button><div class="bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="${dz ? 'إنجاز جلسة اليوم' : 'إنجاز الورد'}"><i style="width:${pct}%"></i></div><span class="stepno">${IC.clock}${aboutMin(left).replace('نحو ', '')}</span></div>
+  ${dots ? `<div class="adots" aria-label="محطات جلسة اليوم">${dots}</div>` : P.dose?.done ? '<p class="note center xtra">زيادة اختيارية بعد جلسة اليوم</p>' : ''}`;
 }
 function sSession() {
   const w = P.ward, L = U(); if (P.u >= L.length) P.u = L.length - 1; const u = L[P.u];
@@ -239,6 +296,12 @@ function sSession() {
   const msg = ui.msg ? `<div class="msg ${ui.bad ? 'bad' : ''} pop" role="status">${esc(ui.msg)}</div>` : '';
   const unitsA = L.filter(x => x.a === u.a && x.sc !== 'b' && x.sc !== 'w'), k = unitsA.indexOf(u) + 1;
   const sub = `${unitWhere(u)}${k > 0 && unitsA.length > 1 ? `، الخطوة ${AR(k)} من ${AR(unitsA.length)} لهذه الآية` : ''}`;
+  if (needLinkBanner(L, u)) {
+    const R5 = Math.ceil(u.n / 5);
+    return sessionTop(L, u) + `<div class="stepbadge">${IC.k}<div><small>${unitWhere(u)}</small><h2>الآن خطوة الربط</h2></div></div>
+    <div class="banner-l card"><p>تسمّع ${u.sc === 'w' ? 'الورد كاملًا' : `الآيات ${AR(u.f)}–${AR(u.t)} معًا`}، ${times(u.n)}${u.n > 12 ? `، على ${AR(R5)} جولات` : ''}. خذ نفسًا، وابدأ.</p></div>
+    <div class="act"><button class="go" id="lkGo">ابدأ</button><div class="small"><button id="brk1">استراحة دقيقة أولًا</button></div></div>`;
+  }
   if (needGate(L, u)) {
     return sessionTop(L, u) + `<div class="stepbadge">${IC.h}<div><small>${unitWhere(u)}، قبل أن تبدأ</small><h2>اسمع الآية أولًا</h2></div></div>
     <div class="tip">اسمعها من القارئ وأنت تنظر إليها، لتقرأها صحيحة من أول مرة.</div>${msg}
@@ -246,33 +309,73 @@ function sSession() {
     <div class="act">${ui.playing ? `<button class="go red" id="stopB">إيقاف</button>` : `<button class="go" id="gateB">${IC.play}اسمع الآية</button>`}${ui.gateFail ? `<div class="small"><button id="gateSkip">تابع بلا صوت</button></div>` : ''}</div>`;
   }
   let paper, act; const small = [];
+  const rz = P.rz && P.rz.i === P.u ? P.rz : null;
+  if (ui.practice) {
+    return sessionTop(L, u) + `<div class="stepbadge">${IC.c}<div><small>${unitWhere(u)}، تدريب لا يُحسب</small><h2>جرّب بأول كلمة</h2></div></div>
+    <div class="tip">تظهر أول كلمة من كل آية. سمّعها كاملة من حفظك لتتدرّب، وهذه المحاولة لا تُحسب في العدّ.</div>${msg}
+    <div class="paper">${ui.prShow ? `<div>${rangeText(w.s, u.f, u.t)}</div>` : `<div>${cueText(w.s, u.f, u.t)}</div>`}</div>
+    <div class="act">${ui.prShow ? `<button class="go" id="prDone">انتهيت من التدريب</button>` : `<button class="go" id="prShow">سمّعت، اكشف لأتحقّق</button>`}</div>`;
+  }
   if (K.quiz) { prepQuiz(u); const qb = quizBody(u); paper = qb.paper; act = qb.act; }
-  else if (ui.turn) paper = `<div class="hid yourturn">دورك الآن، ردّد</div>`;
+  else if (ui.turn) paper = `<div class="hid yourturn">دورك يا ${esc(cfg.n)}، ردّد</div>`;
   else if (u.k === 'p') paper = pointerText(w.s, u.f, u.t);
   else if (K.rec && ui.show && ui.bad) paper = ui.peek ? rangeText(w.s, u.f, u.t) : tapText(w.s, u.f, u.t);
+  else if (K.rec && ui.chk && ui.ra) { paper = rangeText(w.s, u.f, ui.ra) + (ui.ra < u.t ? `<div class="hid small-h">${IC.eye}<p>الآيات ${AR(ui.ra + 1)}–${AR(u.t)} لم تُكشف بعد</p></div>` : ''); }
   else if (K.rec && ui.chk) paper = rangeText(w.s, u.f, u.t);
-  else if (u.k === 'f') paper = fadeText(w.s, u.f, u.t, ui.fs || 1);
+  else if (u.k === 'f') paper = fadeText(w.s, u.f, u.t, P.fs || 1);
   else if (u.k === 'c') paper = ui.help ? hiddenBox(w.s, u.f, u.t) : cueText(w.s, u.f, u.t);
   else if (u.k === 'm' || u.k === 't') paper = hiddenBox(w.s, u.f, u.t, u.k === 't');
   else paper = rangeText(w.s, u.f, u.t);
   if (!act) {
-    if (K.audio) act = ui.playing || ui.turn ? `<button class="go red" id="stopB">إيقاف</button>` : `<button class="go" id="playB">${IC.play}${P.c ? 'تابع' : 'شغّل التلاوة'}</button>`;
+    if (K.audio && ui.heard) act = `<button class="go green" id="heardB">${IC.check}سمعتها، التالية</button>`;
+    else if (K.audio) act = ui.playing || ui.turn ? `<button class="go red" id="stopB">إيقاف</button>` : `<button class="go" id="playB">${IC.play}${P.c ? 'تابع' : 'شغّل التلاوة'}</button>`;
     else if (u.k === 'l') act = `<button class="go" id="cntB">${IC.check}قرأتها</button>`;
     else if (u.k === 'p') act = ui.ptr ? `<button class="go red" id="stopB">إيقاف</button>` : `<button class="go" id="ptrB">${P.c ? 'ابدأ القراءة التالية' : 'ابدأ'}</button>`;
     else if (ui.show && ui.bad) act = `<button class="go blue" id="hideB">أخفِها وحاول من جديد</button>`;
     else if (!ui.chk) act = `<button class="go" id="chkB">${u.k === 't' ? 'أنا المستمع: أظهر النص' : 'سمّعت، اكشف لأتحقّق'}</button>`;
+    else if (ui.ra) act = `<p class="note center">الآية ${AR(ui.ra)}: هل سمّعتها صحيحة؟</p><div class="two"><button class="go green" id="okB">${IC.check}صحيحة</button><button class="go red" id="badB">فيها خطأ</button></div>`;
     else act = `<div class="two"><button class="go green" id="okB">${IC.check}${u.k === 't' ? 'صحيح' : 'صحيحة'}</button><button class="go red" id="badB">${u.k === 't' ? 'أخطأ' : 'أخطأت'}</button></div>`;
   }
+  if (ui.backHear && !ui.playing) small.push(`<button id="backHearB">${IC.play}اسمع الآية ثم أكمل</button>`);
   if (!K.audio && !K.quiz && u.k !== 'p' && (!K.rec || ui.chk || ui.show)) small.push(`<button id="hearB">${ui.playing ? 'إيقاف الصوت' : 'اسمع القارئ'}</button>`);
   if (K.rec && u.k !== 'f' && u.k !== 't' && !ui.chk && !ui.show && (u.fl & 2)) small.push(`<button id="helpB">ساعدني بكلمة</button>`);
   if (u.k === 'f' && !ui.chk && !ui.show && (u.fl & 2)) small.push(`<button id="showB">اعرض النص</button>`);
-  const cnt = u.k === 'f' ? `<div class="cnt">المرحلة ${AR(ui.fs || 1)} من ٤، المرة ${AR(P.c + 1)} من ${AR(u.n)}</div>` : `${beads(P.c, u.n)}<div class="cnt">${AR(P.c)} من ${AR(u.n)}${u.fl & 1 && K.rec ? ' متتالية' : ''}</div>`;
+  // long runs (more than 12) are shown as rounds of 5, so the next goal is always close
+  const R5 = Math.ceil(u.n / 5), r5 = Math.min(R5, Math.floor(P.c / 5) + 1), inR = P.c - (r5 - 1) * 5, rLen = Math.min(5, u.n - (r5 - 1) * 5);
+  const cnt = u.k === 'f' ? `<div class="cnt">المرحلة ${AR(P.fs || 1)} من ٤، المرة ${AR(P.c + 1)} من ${AR(u.n)}</div>`
+    : u.n > 12 ? `${beads(inR, rLen)}<div class="cnt">الجولة ${AR(r5)} من ${AR(R5)} (${AR(P.c)} من ${AR(u.n)}${u.fl & 1 && K.rec ? ' متتالية' : ''})</div>`
+    : `${beads(P.c, u.n)}<div class="cnt">${AR(P.c)} من ${AR(u.n)}${u.fl & 1 && K.rec ? ' متتالية' : ''}</div>`;
+  const best = rz && rz.best && ui.bad && K.rec ? `<p class="best">أفضل ما وصلت إليه: ${AR(rz.best)} متتالية. أنت قريب.</p>` : '';
+  let ladder = '';
+  if (rz && rz.n >= 2 && ui.bad && K.rec && (u.fl & 1) && cfg.rz !== 0 && !ui.chk) {
+    const hadith = !ses?.hd || ses.hd === 'u' + P.u; if (ses && !ses.hd) ses.hd = 'u' + P.u; // the hadith appears once per session
+    ladder = `<div class="ladder card"><b>هذا الموضع صعب، وهذا طبيعي.</b>${hadith ? '<p class="hq">«الذي يقرأ القرآن ويتتعتع فيه وهو عليه شاقّ له أجران»</p>' : ''}<p class="note">اختر ما يساعدك:</p>
+    <div class="lbtns"><button class="btn-soft" id="rsHear">${IC.play}اسمعها مرتين من القارئ ثم حاول</button><button class="btn-soft" id="rsCue">جرّب مرة بأول كلمة (تدريب لا يُحسب)</button><button class="btn-soft" id="rsBrk">استراحة دقيقتين، وتقدّمك محفوظ</button></div>
+    ${rz.n >= 4 ? `<div class="gentle"><p>أحسنت في محاولاتك. ربما يكفي هذا اليوم، وغدًا يكون الموضع أسهل بإذن الله، وسنبدأ منه.</p><button class="link" id="rsStop">أنهِ جلستي هنا</button></div>` : ''}</div>`;
+  }
   return sessionTop(L, u) + `
   <div class="stepbadge">${IC[u.f !== u.t && K.rec ? 'k' : u.k]}<div><small>${sub}</small><h2>${unitTitle(u)}</h2></div></div>
   <div class="tip">${tipFor(u)}</div>${msg}
   <div class="paper ${ui.playing ? 'play' : ''} ${ui.turn ? 'turn' : ''} ${ui.chk && !ui.show ? 'chk' : ''}"><div>${paper}</div></div>
-  ${cnt}
-  <div class="act">${act}${small.length ? `<div class="small">${small.join('')}</div>` : ''}</div>`;
+  ${cnt}${best}
+  <div class="act">${act}${small.length ? `<div class="small">${small.join('')}</div>` : ''}</div>${ladder}${ui.brkOffer ? `<div class="card offer"><p>ما شاء الله، ${AR(Math.round(activeMin()))} دقائق من التركيز. استراحة دقيقة؟ اشرب ماءً وتحرّك.</p><div class="row"><button class="btn-soft" id="brk1">استراحة دقيقة</button><button class="link" id="brkNo">أكمل</button></div></div>` : ''}${ui.over ? `<div class="card offer"><p>أنت تجتهد اليوم. تستطيع أن تكمل إلى خط النهاية، أو تنهي هنا ونكمل غدًا من حيث وقفت.</p><div class="row"><button class="link" id="overNo">أكمل</button><button class="btn-soft" id="endHere">أنهِ هنا</button></div></div>` : ''}`;
+}
+function sBreak() {
+  const left = Math.max(0, Math.ceil((ui.brkEnd - Date.now()) / 1000));
+  return `<div class="brk pop"><div class="medal sm">${IC.clock.replace('width="18" height="18"', 'width="56" height="56"')}</div><h2>استراحة قصيرة</h2>
+  <p>اشرب ماءً، وتحرّك قليلًا. تقدّمك محفوظ.</p><p class="cd" id="cd">${left ? `${AR(Math.floor(left / 60))}:${AR(String(left % 60).padStart(2, '0'))}` : 'جاهز؟'}</p>
+  <button class="go" id="brkDone">${left ? 'أنا جاهز، نكمل' : 'نكمل'}</button></div>`;
+}
+function sClose() {
+  const L = U(), d = P.dose, stop = ui.ck === 'stop' || ui.ck === 'tired' || ui.ck === 'mini', nx = L[P.u], Lg = P.log?.[today()] || {};
+  const ay = d ? doseAyat(L, d).filter(x => !x.w && x.i < P.u).map(x => x.a) : [];
+  return `<div class="party close pop"><div class="medal sm">${stop ? IC.check : IC.star}</div>
+  <h2>${ui.ck === 'mini' ? `أحسنت يا ${esc(cfg.n)}` : stop ? `أحسنت في محاولاتك يا ${esc(cfg.n)}` : `أحسنت يا ${esc(cfg.n)}، أنهيت جلسة اليوم`}</h2>
+  ${ui.ck === 'mini' ? '<p>حافظت على عادتك في يوم صعب، وهذا من المداومة. نكمل غدًا جلستك المعتادة بإذن الله.</p>' : ui.ck === 'tired' ? '<p>اجتهدت اليوم، بارك الله فيك. نكمل غدًا من حيث وقفت.</p>' : stop ? '<p>ربما يكفي هذا اليوم. غدًا يكون الموضع أسهل بإذن الله، وسنبدأ منه.</p>' : `<p>${ay.length ? `حفظت اليوم ${ay.length === 1 ? 'الآية ' + AR(ay[0]) : 'الآيات ' + AR(ay[0]) + '–' + AR(ay[ay.length - 1])} من سورة ${esc(sname(P.ward.s))}` : 'أتممت خطوات اليوم'}، في ${aboutMin(Lg.sec || 60).replace('نحو ', '')}${ses?.reps ? `، و${AR(ses.reps)} قراءة وتسميعًا` : ''}.</p>`}
+  ${nx ? `<p class="note">غدًا بإذن الله: ${nx.sc === 'w' ? 'تسميع الورد كاملًا' : 'نبدأ من الآية ' + AR(nx.a)}.</p>` : ''}
+  <p class="ayah-c">﴿وَقُل رَّبِّ زِدْنِي عِلْمًا﴾</p></div>
+  <button class="go" id="home">إلى الرئيسية</button>
+  ${!stop && nx ? `<div class="center"><button class="link" id="moreB">أريد أن أكمل الآن</button><p class="note">الحفظ الموزّع على الأيام أثبت، فلا بأس أن تكتفي.</p></div>` : ''}`;
 }
 function sReview() {
   const d = P.done[ui.rv], msg = ui.msg ? `<div class="msg ${ui.bad ? 'bad' : ''} pop">${esc(ui.msg)}</div>` : '';
@@ -293,31 +396,49 @@ function draw() {
   document.documentElement.style.setProperty('--qs', (steps.some(x => x[0] === 'r' || x[0] === 'p') ? 36 : 32) + 'px');
   if (screen === 'intro') app.innerHTML = sIntro();
   else if (!P.ward || screen === 'ward') app.innerHTML = sWardForm(!P.ward);
-  else app.innerHTML = screen === 'session' ? sSession() : screen === 'review' ? sReview() : screen === 'party' ? sParty() : sHome();
+  else app.innerHTML = screen === 'session' ? sSession() : screen === 'review' ? sReview() : screen === 'party' ? sParty() : screen === 'close' ? sClose() : screen === 'brk' ? sBreak() : sHome();
   if ($('#w-s')) wardPreview();
 }
 
 /* ---------- progress ---------- */
 function setCur() { const L = U(), u = L[P.u]; P.cur = u ? { a: u.a, title: unitTitle(u), u: P.u, total: L.length } : null; }
 function resetQuiz() { ui.o = null; ui.q = null; ui.y = null; ui.wrong = null; }
-function fresh() { ui.chk = false; ui.show = false; ui.peek = 0; ui.help = 0; ui.ew = null; ui.warned = 0; ui.t0 = 0; }
-function count(u) { P.c++; if (ses) ses.reps++; resetQuiz(); fresh(); ui.fs = 1; if (P.c >= u.n) return advance(); ui.msg = P.c === u.n - 1 ? 'بقيت مرة واحدة!' : 'أحسنت! مرة أخرى.'; ui.bad = false; setCur(); persist(); draw(); }
+function fresh() { ui.ra = 0; ui.chk = false; ui.show = false; ui.peek = 0; ui.help = 0; ui.ew = null; ui.warned = 0; ui.t0 = 0; }
+function count(u) {
+  P.c++; if (ses) ses.reps++; resetQuiz(); fresh(); P.fs = 1; if (P.c >= u.n) return advance();
+  const R5 = Math.ceil(u.n / 5), r5 = Math.floor(P.c / 5) + 1;
+  ui.msg = P.c === u.n - 1 ? 'بقيت مرة واحدة!' : u.n > 12 && P.c % 5 === 0 ? (r5 === R5 ? 'أتممت جولة. الجولة الأخيرة!' : `أتممت جولة، ${R5 - r5 + 1 === 2 ? 'بقيت جولتان' : 'بقيت ' + AR(R5 - r5 + 1) + ' جولات'}.`) : 'أحسنت! مرة أخرى.';
+  ui.bad = false; setCur(); persist(); draw();
+}
 function advance() {
   const L = U(), u = L[P.u]; player.stop(); ui = {};
   if (u.last) P.stars = (P.stars || 0) + 1;
-  P.u++; P.c = 0; logDay().steps++; if (ses) ses.steps++;
+  P.u++; P.c = 0; P.fs = 1; P.rz = null; logDay().steps++; if (ses) ses.steps++;
+  if (P.mini && P.mini.day === today() && P.u > P.mini.to) { P.mini = null; logDay().lt = 1; if (ses) { ses.kind = 'mini'; ses.end = 'line'; } if (P.u < L.length) { setCur(); persist(true); screen = 'close'; ui = { ck: 'mini' }; draw(); return scrollTo(0, 0); } }
+  const line = P.dose && !P.dose.done && P.u > P.dose.to;
+  if (line || P.u >= L.length) { if (P.dose) P.dose.done = 1; if (ses) ses.end = 'line'; logDay().ln = 1; }
+  if (P.u < L.length && line) { setCur(); persist(true); screen = 'close'; ui = {}; draw(); return scrollTo(0, 0); }
   if (P.u >= L.length) {
     P.fin = 1; P.stars += 3; P.done = P.done || []; if (!P.done.some(d => wardKey(d) === wardKey(P.ward))) P.done.push({ s: P.ward.s, f: P.ward.f, t: P.ward.t, at: today(), last: today() });
     if (ses) ses.fin = 1; setCur(); persist(true); screen = 'party'; return draw();
   }
+  if (u.last && inDose() && activeMin() >= 10 && !ses?.brkOff) { ui.brkOffer = 1; if (ses) ses.brkOff = 1; }
+  const dsn = dsOf(cfg); if (inDose() && dsn.m === 't' && ses && (ses.sec || 0) > dsn.n * 90 && !ses.overShown) { ui.over = 1; ses.overShown = 1; }
   const n = L[P.u]; ui.msg = (u.last ? `نجمة جديدة! حفظت الآية ${AR(u.a)}. ` : ['أحسنت! ', 'رائع! ', 'ممتاز! ', 'بارك الله فيك! '][P.u % 4]) + 'التالي: ' + unitTitle(n);
   setCur(); persist(); draw();
 }
 function miss(u) {
   player.stop(); ui.playing = false; ui.turn = false; markErr(u); ui.help = 0; ui.chk = false; ui.peek = 0; ui.ew = [];
-  if (u.k === 'f') { ui.fs = Math.max(1, (ui.fs || 1) - 1); ui.msg = 'لا بأس، نُظهر كلمات أكثر حتى تثبت.'; ui.bad = true; if (u.fl & 8) ui.show = true; persist(); draw(); if (u.fl & 8) hear(P.ward.s, u.f, u.t); return; }
-  if (u.fl & 1) P.c = 0;
-  if (u.fl & 8) { ui.show = true; ui.bad = true; ui.msg = 'لا بأس، الخطأ يعلّمنا. انظر إلى موضع الخطأ واسمعه من القارئ، ثم أخفِها' + (u.fl & 1 ? ' وابدأ العدّ من جديد.' : ' وحاول.'); persist(); draw(); hear(P.ward.s, u.f, u.t); }
+  if (u.k === 'f') { P.fs = Math.max(1, (P.fs || 1) - 1); ui.msg = 'لا بأس، نُظهر كلمات أكثر حتى تثبت.'; ui.bad = true; if (u.fl & 8) ui.show = true; persist(); draw(); if (u.fl & 8) hear(P.ward.s, u.f, u.t); return; }
+  if (u.fl & 1) {
+    // a reset of the consecutive count: remember the best run and how often it happened here
+    if (!P.rz || P.rz.i !== P.u) P.rz = { i: P.u, n: 0, best: 0 };
+    P.rz.best = Math.max(P.rz.best, P.c); P.rz.n++;
+    const k = P.ward.s + ':' + u.a; P.rzA = P.rzA || {}; P.rzA[k] = (P.rzA[k] || 0) + 1; logDay().rs = (logDay().rs || 0) + 1;
+    if (ses) { ses.resets = ses.resets || {}; ses.resets[u.a] = (ses.resets[u.a] || 0) + 1; }
+    P.c = cfg.hz ? Math.floor(P.c / 2) : 0; // halving instead of zero is only ever the teacher's choice
+  }
+  if (u.fl & 8) { ui.show = true; ui.bad = true; ui.msg = 'لا بأس، الخطأ يعلّمنا. انظر إلى موضع الخطأ واسمعه من القارئ، ثم أخفِها' + (u.fl & 1 ? (P.c ? ' ونكمل العدّ من ' + AR(P.c) + '.' : ' وابدأ العدّ من جديد.') : ' وحاول.'); persist(); draw(); hear(P.ward.s, u.f, u.t); }
   else { ui.bad = true; ui.show = false; ui.t0 = 0; ui.msg = u.fl & 1 ? 'أخطأت، فيبدأ العدّ من جديد. حاول مرة أخرى.' : 'أخطأت، حاول مرة أخرى.'; persist(); draw(); }
 }
 async function audioStep(u) {
@@ -332,6 +453,7 @@ async function audioStep(u) {
       }
       if (u.k !== 'r') await player.wait(700, t);
       P.c++; if (ses) ses.reps++; touch(); persist();
+      if (cfg.hc && u.k === 'h' && P.c < u.n) { ui.playing = false; ui.turn = false; ui.heard = 1; draw(); await new Promise((res, rej) => { ui.heardGo = () => { ui.heard = 0; res(); }; ui.heardStop = () => rej('stop'); }); if (t !== player.tok) throw 'stop'; }
     }
     ui.playing = false; ui.turn = false; advance();
   } catch (e) { if (e !== 'stop') { ui.playing = false; ui.turn = false; ui.msg = navigator.onLine === false ? 'لا يوجد اتصال بالإنترنت، والتلاوة تحتاجه. اتصل ثم اضغط «تابع»؛ تقدّمك محفوظ.' : 'تعذّر تشغيل الصوت. تأكد من الاتصال ثم اضغط مرة أخرى؛ تقدّمك محفوظ.'; ui.bad = true; draw(); } }
@@ -347,19 +469,55 @@ async function hear(s, f, t, done) {
   try { for (let a = f; a <= t; a++) { if (a < t) player.preload(rec(), s, a + 1); await player.play(rec(), s, a, k); } } catch (e) { ok = e === 'stop' ? null : false; }
   if (k === player.tok) { ui.playing = false; if (done) done(ok); draw(); }
 }
-function stopAll() { player.stop(); clearInterval(ui.pt); }
+function stopAll() { player.stop(); clearInterval(ui.pt); if (ui.heardStop) { const f = ui.heardStop; ui.heardStop = null; try { f(); } catch (e) { } } }
+function startCountdown() {
+  ui.cdT = setInterval(() => {
+    if (screen !== 'brk') return clearInterval(ui.cdT);
+    const el = $('#cd'), left = Math.max(0, Math.ceil((ui.brkEnd - Date.now()) / 1000));
+    if (el) el.textContent = left ? `${AR(Math.floor(left / 60))}:${AR(String(left % 60).padStart(2, '0'))}` : 'جاهز؟';
+    if (!left) { clearInterval(ui.cdT); const bt = $('#brkDone'); if (bt) bt.textContent = 'نكمل'; }
+  }, 1000);
+}
 function setWard(w) {
-  touch(); P.ward = w; P.u = 0; P.c = 0; P.fin = 0; setCur(); ui = {}; screen = 'home'; persist(true); draw(); scrollTo(0, 0);
+  touch(); P.ward = w; P.u = 0; P.c = 0; P.fin = 0; P.fs = 1; P.rz = null; P.dose = null; setCur(); ui = {}; screen = 'home'; persist(true); draw(); scrollTo(0, 0);
 }
 
 /* ---------- events ---------- */
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !cfg || !P) return;
   const id = b.id, w = P.ward; touch();
-  if (id === 'home') { stopAll(); ui = {}; screen = 'home'; persist(true); draw(); return scrollTo(0, 0); }
+  if (id === 'home') {
+    const fromSes = screen === 'session' || screen === 'brk';
+    stopAll(); clearInterval(ui.cdT); ui = {}; screen = 'home';
+    if (fromSes && P.ward && !P.fin) { const u = U()[P.u]; P.pauseAt = Date.now(); if (u) ui.flash = `حُفظ تقدّمك: ${u.sc === 'w' ? 'تسميع الورد كاملًا' : 'الآية ' + AR(u.a)}${P.c ? `، ${AR(P.c)} من ${AR(u.n)}` : ''}. تكمل من هنا متى شئت.`; }
+    persist(true); draw(); return scrollTo(0, 0);
+  }
+  if (id === 'brk1') { if (ses) { ses.brk = (ses.brk || 0) + 1; ses.brkSec = ses.sec || 0; } stopAll(); clearInterval(ui.cdT); ui = { brkEnd: Date.now() + 60000 }; screen = 'brk'; persist(); draw(); startCountdown(); return; }
+  if (id === 'brkNo' || id === 'overNo') { ui.brkOffer = 0; ui.over = 0; return draw(); }
+  if (id === 'endHere') { stopAll(); P.pauseAt = Date.now(); ui = { ck: 'tired' }; screen = 'close'; persist(true); draw(); return scrollTo(0, 0); }
+  if (id === 'lkGo') { P.lkb = P.ward.s + ':' + P.u; ui.t0 = 0; persist(); return draw(); }
+  if (id === 'lightB') {
+    // a short session for hard days: about three minutes from where the student is, ending at a step boundary. It keeps the habit; today's session stays as it is for tomorrow.
+    const L = U(); let sec = 0, to = P.u; for (let i = P.u; i < L.length; i++) { sec += estSec([L[i]], P.ward.s); to = i; if (sec >= 150) break; }
+    P.mini = { day: today(), to }; logDay().dz = 1; if (ses) ses.kind = 'mini';
+    ui = { msg: 'جلسة قصيرة اليوم، وهذا يحفظ عادتك. بارك الله فيك.' }; if (!P.ob) { screen = 'intro'; after = 'session'; } else screen = 'session'; persist(); draw(); return scrollTo(0, 0);
+  }
+  if (id === 'moreB') { ui = { msg: 'زيادة اختيارية، بارك الله فيك. توقف متى شئت.' }; screen = 'session'; draw(); return scrollTo(0, 0); }
+  if (id === 'brkDone') { clearInterval(ui.cdT); ui = { msg: 'أهلًا بعودتك. سمّعها من حفظك.' }; screen = 'session'; draw(); return scrollTo(0, 0); }
   if (id === 'howB') { ui = {}; screen = 'intro'; after = 'home'; draw(); return scrollTo(0, 0); }
   if (id === 'introOK') { const first = !P.ob; P.ob = 1; persist(true); ui = {}; screen = first ? after || 'home' : 'home'; after = null; draw(); return scrollTo(0, 0); }
-  if (id === 'start') { ui = {}; if (!P.ob) { screen = 'intro'; after = 'session'; } else screen = 'session'; draw(); return scrollTo(0, 0); }
+  if (id === 'start') {
+    ui = {}; ensureDose(); logDay().dz = 1;
+    const u = U()[P.u];
+    if (P.ob && u && (P.u > (P.dose?.from ?? 0) || P.c) && !P.dose?.done) {
+      const long = P.pauseAt && Date.now() - P.pauseAt > 3600000 && KIND[u.k].rec;
+      ui.msg = `أهلًا بعودتك. كنت في ${u.sc === 'w' ? 'تسميع الورد كاملًا' : 'الآية ' + AR(u.a)}، ${unitTitle(u)}${P.c ? `، ${AR(P.c)} من ${AR(u.n)}` : ''}.${long ? ' مرّ وقت، فاسمع الآية مرة قبل أن تكمل إن شئت.' : ''}`;
+      ui.backHear = long ? 1 : 0;
+    }
+    // fetch today's recitation in advance while online (audio steps and the reciter button)
+    try { const L = U(), d = P.dose, seen = new Set(); for (let i = P.u; i <= (d && !d.done ? d.to : P.u); i++) for (let a = L[i].f; a <= L[i].t; a++) if (!seen.has(a) && seen.size < 12) { seen.add(a); player.preload(rec(), P.ward.s, a); } } catch (e) { }
+    if (!P.ob) { screen = 'intro'; after = 'session'; } else screen = 'session'; draw(); return scrollTo(0, 0);
+  }
   if (id === 'newWard' || id === 'changeWard') { ui = {}; screen = 'ward'; draw(); return scrollTo(0, 0); }
   if (b.dataset.pick) { const [s, f, t] = b.dataset.pick.split(':').map(Number); return setWard({ s, f, t }); }
   if (b.dataset.sz) { const s = +$('#w-s').value, n = Q[s - 1].v.length, f = Math.max(1, Math.min(n, +$('#w-f').value || 1)); $('#w-f').value = f; $('#w-t').value = Math.min(n, f + +b.dataset.sz - 1); return wardPreview(); }
@@ -369,20 +527,31 @@ document.addEventListener('click', e => {
     if (id === 'gateB') { ui.gateFail = false; hear(w.s, u.a, u.a, ok => { if (ok) { P.hd = w.s + ':' + u.a; ui.t0 = 0; persist(); } else if (ok === false) { ui.gateFail = true; ui.msg = 'تعذّر تشغيل الصوت. تأكد من الاتصال وحاول مرة أخرى، أو تابع بلا صوت.'; ui.bad = true; } }); }
     else if (id === 'gateSkip') { P.hd = w.s + ':' + u.a; ui = {}; persist(); draw(); }
     else if (id === 'playB') audioStep(u);
-    else if (id === 'stopB') { stopAll(); ui.playing = false; ui.turn = false; ui.ptr = false; draw(); }
+    else if (id === 'heardB') { if (ui.heardGo) ui.heardGo(); draw(); }
+    else if (id === 'stopB') { if (ui.heardStop) ui.heardStop(); ui.heard = 0; stopAll(); ui.playing = false; ui.turn = false; ui.ptr = false; draw(); }
     else if (id === 'cntB') { if (!tooFast(u)) count(u); }
     else if (id === 'ptrB') startPtr(u);
-    else if (id === 'chkB') { if (u.k !== 't' && tooFast(u)) return; ui.chk = true; ui.msg = ''; ui.warned = 0; draw(); }
+    else if (id === 'chkB') { if (u.k !== 't' && tooFast(u)) return; ui.chk = true; ui.msg = ''; ui.warned = 0; ui.chkAt = Date.now(); if ((u.k === 'm' || u.k === 'c') && u.t > u.f) ui.ra = u.f; draw(); }
     else if (id === 'okB') {
+      // honesty nudge: five "correct" taps in a row too quickly after revealing, once per session
+      if (ui.chkAt && Date.now() - ui.chkAt < 1200) P.fastOk = (P.fastOk || 0) + 1; else P.fastOk = 0;
+      if (P.fastOk >= 5 && ses && !ses.rushW) { ses.rushW = 1; P.fastOk = 0; ui.msg = 'أمانتك في التحقق هي التي تثبّت حفظك. إذا شككت في كلمة فاضغط «أخطأت»، فهذا ليس عيبًا.'; ui.bad = true; return draw(); }
+      if (ui.ra && ui.ra < u.t) { ui.ra++; ui.chkAt = Date.now(); ui.msg = ''; return draw(); }
       if (ui.help) { ui.msg = 'استعنت بكلمة، فلا تُحسب هذه المرة. أعدها من حفظك.'; ui.bad = true; fresh(); return draw(); }
-      if (u.k === 'f') { if ((ui.fs || 1) < 4) { ui.fs = (ui.fs || 1) + 1; fresh(); ui.msg = 'ممتاز، نُخفي أكثر.'; ui.bad = false; return draw(); } return count(u); }
+      if (u.k === 'f') { if ((P.fs || 1) < 4) { P.fs = (P.fs || 1) + 1; fresh(); ui.msg = 'ممتاز، نُخفي أكثر.'; ui.bad = false; return draw(); } return count(u); }
       count(u);
     }
-    else if (id === 'badB') miss(u);
+    else if (id === 'badB') { if (ui.ra) { const a = ui.ra; ui.ra = 0; return miss({ ...u, a }); } miss(u); }
     else if (id === 'hideB') { stopAll(); ui.playing = false; fresh(); ui.bad = false; ui.msg = ''; draw(); }
     else if (id === 'helpB') { ui.help = (ui.help || 0) + 1; if (ses) ses.helps++; draw(); }
     else if (id === 'showB') { ui.show = true; ui.bad = true; ui.peek = 1; ui.msg = 'اقرأها نظرًا ثم أخفِها وحاول من المرحلة نفسها.'; draw(); }
-    else if (id === 'hearB') hear(w.s, u.f, u.t);
+    else if (id === 'hearB' || id === 'backHearB') { ui.backHear = 0; hear(w.s, u.f, u.t); }
+    else if (id === 'rsHear') { ses.rescue.hear++; fresh(); ui.bad = false; ui.msg = 'استمع وأنت تنظر إلى الآية…'; hear(w.s, u.f, u.t, ok => { if (ok) setTimeout(() => hear(w.s, u.f, u.t, ok2 => { if (ok2 !== null) { ui.msg = 'الآن سمّعها من حفظك.'; ui.t0 = 0; } }), 400); }); }
+    else if (id === 'rsCue') { ses.rescue.cue++; fresh(); ui.bad = false; ui.msg = ''; ui.practice = 1; draw(); }
+    else if (id === 'prShow') { ui.prShow = 1; draw(); }
+    else if (id === 'prDone') { ui.practice = 0; ui.prShow = 0; ui.msg = 'جيد. الآن سمّعها من حفظك، وهذه تُحسب.'; ui.bad = false; ui.t0 = 0; draw(); }
+    else if (id === 'rsBrk') { ses.rescue.brk++; ses.brk = (ses.brk || 0) + 1; ses.brkSec = ses.sec || 0; stopAll(); ui = { brkEnd: Date.now() + 120000 }; screen = 'brk'; persist(); draw(); startCountdown(); }
+    else if (id === 'rsStop') { ses.rescue.stop++; stopAll(); P.pauseAt = Date.now(); ui = { ck: 'stop' }; screen = 'close'; persist(true); draw(); scrollTo(0, 0); }
     else if (b.dataset.ew) {
       // mark the word he slipped on (optional), so the teacher sees exact weak words
       const k = b.dataset.ew; ui.ew = ui.ew || [];
